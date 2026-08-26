@@ -143,7 +143,7 @@ export default function ReturnDetailPage({
             )}
           </div>
           <div className="text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-600">
+            <p className="text-xs font-semibold uppercase text-amber-600">
               Credit Note
             </p>
             <p className="mt-1 text-sm font-bold text-stone-900">

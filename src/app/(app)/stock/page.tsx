@@ -11,6 +11,15 @@ import type {
   StockRow,
   Supplier,
 } from "@/lib/types";
+import { PageHeader } from "@/components/DashboardUI";
+import {
+  AlertTriangle,
+  Boxes,
+  History,
+  IndianRupee,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 
 interface MovementRow {
   id: string;
@@ -328,14 +337,22 @@ export default function StockPage() {
       maximumFractionDigits: 2,
     })}`;
 
+  function openAdjustment(productId: string) {
+    setForm((current) => ({
+      ...current,
+      product_id: productId,
+      batch_id: "",
+    }));
+    setActivePanel("entry");
+  }
+
   return (
     <div>
-      <div>
-        <h1 className="text-xl font-semibold text-stone-950">Stock</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          Adjust quantities, transfer inventory, and review movement history
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Inventory control"
+        title="Stock"
+        description="Review total stock, adjust quantities, transfer inventory, and audit movement history"
+      />
 
       {loadError && (
         <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -348,9 +365,9 @@ export default function StockPage() {
 
       <div className="mt-5 flex max-w-full overflow-x-auto border-b border-stone-300" role="tablist" aria-label="Stock workspace">
         {([
-          { id: "total" as const, label: "Total stock" },
-          { id: "entry" as const, label: "Adjust stock" },
-          { id: "history" as const, label: "History" },
+          { id: "total" as const, icon: Boxes, label: "Total stock" },
+          { id: "entry" as const, icon: SlidersHorizontal, label: "Adjust stock" },
+          { id: "history" as const, icon: History, label: "History" },
         ]).map((panel) => (
           <button
             key={panel.id}
@@ -358,12 +375,13 @@ export default function StockPage() {
             role="tab"
             aria-selected={activePanel === panel.id}
             onClick={() => setActivePanel(panel.id)}
-            className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${
+            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold ${
               activePanel === panel.id
                 ? "border-emerald-700 text-emerald-800"
                 : "border-transparent text-stone-500 hover:text-stone-900"
             }`}
           >
+            <panel.icon className="h-4 w-4" />
             {panel.label}
           </button>
         ))}
@@ -373,36 +391,42 @@ export default function StockPage() {
         {/* TOTAL STOCK */}
         <section className={`${activePanel === "total" ? "block" : "hidden"} overflow-hidden rounded-lg border border-stone-200 bg-white`}>
           <div className="grid border-b border-stone-200 sm:grid-cols-3 sm:divide-x sm:divide-stone-200">
-            <div className="px-4 py-3">
-              <p className="text-xs font-medium text-stone-500">Total quantity</p>
-              <p className="mt-1 text-xl font-semibold text-stone-950">
-                {totalQuantity.toLocaleString("en-IN")}
-              </p>
+            <div className="flex items-center gap-3 px-4 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><Boxes className="h-[18px] w-[18px]" /></span>
+              <div>
+                <p className="text-xs font-semibold text-stone-500">Total quantity</p>
+                <p className="mt-1 text-xl font-bold text-stone-950">{totalQuantity.toLocaleString("en-IN")}</p>
+              </div>
             </div>
-            <div className="border-t border-stone-200 px-4 py-3 sm:border-t-0">
-              <p className="text-xs font-medium text-stone-500">Stock value</p>
-              <p className="mt-1 text-xl font-semibold text-stone-950">
-                {inr(totalStockValue)}
-              </p>
+            <div className="flex items-center gap-3 border-t border-stone-200 px-4 py-3 sm:border-t-0">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700"><IndianRupee className="h-[18px] w-[18px]" /></span>
+              <div>
+                <p className="text-xs font-semibold text-stone-500">Stock value</p>
+                <p className="mt-1 text-xl font-bold text-stone-950">{inr(totalStockValue)}</p>
+              </div>
             </div>
-            <div className="border-t border-stone-200 px-4 py-3 sm:border-t-0">
-              <p className="text-xs font-medium text-stone-500">Low stock products</p>
-              <p className={`mt-1 text-xl font-semibold ${lowStockCount > 0 ? "text-red-700" : "text-stone-950"}`}>
-                {lowStockCount}
-              </p>
+            <div className="flex items-center gap-3 border-t border-stone-200 px-4 py-3 sm:border-t-0">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${lowStockCount > 0 ? "bg-red-50 text-red-700" : "bg-stone-100 text-stone-600"}`}><AlertTriangle className="h-[18px] w-[18px]" /></span>
+              <div>
+                <p className="text-xs font-semibold text-stone-500">Low stock products</p>
+                <p className={`mt-1 text-xl font-bold ${lowStockCount > 0 ? "text-red-700" : "text-stone-950"}`}>{lowStockCount}</p>
+              </div>
             </div>
           </div>
 
           <div className="border-b border-stone-200 p-4">
             <label htmlFor="stock-search" className={label}>Search stock</label>
+            <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
             <input
               id="stock-search"
               type="search"
-              className={input}
+              className={`${input} pl-9`}
               value={stockSearch}
               onChange={(event) => setStockSearch(event.target.value)}
               placeholder="Product name, SKU, or barcode"
             />
+            </div>
           </div>
 
           {visibleProducts.length === 0 ? (
@@ -412,8 +436,47 @@ export default function StockPage() {
                 : "Search mate koi product malyo nathi."}
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-sm">
+            <>
+              <div className="divide-y divide-stone-100 md:hidden">
+                {visibleProducts.map((product) => {
+                  const lowStock = Number(product.stock) <= Number(product.min_stock_level);
+                  return (
+                    <div key={product.product_id} className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold text-stone-900">{product.name}</p>
+                          <p className="mt-0.5 break-all text-xs text-stone-500">
+                            {product.sku || product.barcode || "No SKU"}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${lowStock ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
+                          {Number(product.stock).toLocaleString("en-IN")} {product.unit}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                        <div>
+                          <dt className="text-stone-400">Minimum</dt>
+                          <dd className="mt-0.5 font-semibold text-stone-700">{Number(product.min_stock_level).toLocaleString("en-IN")}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-stone-400">Stock value</dt>
+                          <dd className="mt-0.5 font-semibold text-stone-700">{inr(Number(product.stock_value || 0))}</dd>
+                        </div>
+                      </dl>
+                      <button
+                        type="button"
+                        onClick={() => openAdjustment(product.product_id)}
+                        className="mt-3 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+                      >
+                        Adjust stock
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[680px] text-sm">
                 <thead>
                   <tr className="border-b border-stone-200 bg-stone-50 text-left text-xs text-stone-500">
                     <th className="px-4 py-2.5 font-medium">Product</th>
@@ -450,14 +513,7 @@ export default function StockPage() {
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => {
-                              setForm((current) => ({
-                                ...current,
-                                product_id: product.product_id,
-                                batch_id: "",
-                              }));
-                              setActivePanel("entry");
-                            }}
+                            onClick={() => openAdjustment(product.product_id)}
                             className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                           >
                             Adjust
@@ -467,8 +523,9 @@ export default function StockPage() {
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
+                </table>
+              </div>
+            </>
           )}
         </section>
 

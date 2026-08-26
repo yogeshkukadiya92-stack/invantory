@@ -248,7 +248,7 @@ export default function ScanPage() {
               }
             }}
             placeholder="Barcode ahi aavshe..."
-            className="mt-3 w-full rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50/40 px-3 py-3 text-center text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            className="mt-3 w-full rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50/40 px-3 py-3 text-center text-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             autoComplete="off"
           />
           <p className="mt-2 text-xs text-stone-400">

@@ -2,6 +2,14 @@
 
 import Link from "next/link";
 import {
+  AlertCircle,
+  CheckCircle2,
+  Info,
+  MoreHorizontal,
+  PackageOpen,
+  X,
+} from "lucide-react";
+import {
   createContext,
   type ReactNode,
   useCallback,
@@ -104,7 +112,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -115,7 +123,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={`max-h-[92dvh] w-full overflow-hidden rounded-t-lg border border-stone-200 bg-white shadow-2xl sm:rounded-lg ${sizeClasses[size]}`}
+        className={`max-h-[92dvh] w-full overflow-hidden rounded-t-lg border border-stone-200 bg-white shadow-[0_24px_70px_rgba(13,47,39,0.2)] sm:rounded-lg ${sizeClasses[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-4">
           <div className="min-w-0">
@@ -131,10 +139,10 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xl leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
             aria-label={`Close ${title}`}
           >
-            ×
+            <X className="h-[18px] w-[18px]" />
           </button>
         </div>
         <div className="max-h-[calc(92dvh-8rem)] overflow-y-auto px-5 py-4">
@@ -168,7 +176,7 @@ export function Drawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-stone-950/40 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-stone-950/45 backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -179,7 +187,7 @@ export function Drawer({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={`flex h-full w-full flex-col border-l border-stone-200 bg-white shadow-2xl ${width}`}
+        className={`flex h-full w-full flex-col border-l border-stone-200 bg-white shadow-[0_24px_70px_rgba(13,47,39,0.2)] ${width}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-4">
           <div className="min-w-0">
@@ -195,10 +203,10 @@ export function Drawer({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xl leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-900"
             aria-label={`Close ${title}`}
           >
-            ×
+            <X className="h-[18px] w-[18px]" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
@@ -309,7 +317,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto w-full rounded-md border px-4 py-3 text-sm shadow-lg ${
+            className={`pointer-events-auto flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg ${
               toast.tone === "success"
                 ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                 : toast.tone === "error"
@@ -317,7 +325,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   : "border-stone-200 bg-white text-stone-800"
             }`}
           >
-            {toast.message}
+            {toast.tone === "success" ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : toast.tone === "error" ? (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <span>{toast.message}</span>
           </div>
         ))}
       </div>
@@ -340,13 +355,13 @@ interface PageHeaderProps {
 
 export function PageHeader({ actions, description, eyebrow, title }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         {eyebrow && (
           <p className="text-xs font-semibold uppercase text-emerald-700">{eyebrow}</p>
         )}
-        <h1 className="text-xl font-semibold text-stone-950">{title}</h1>
-        {description && <p className="mt-1 text-sm text-stone-500">{description}</p>}
+        <h1 className="text-2xl font-bold text-stone-950">{title}</h1>
+        {description && <p className="mt-1.5 max-w-2xl text-sm leading-5 text-stone-500">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -363,8 +378,8 @@ interface EmptyStateProps {
 export function EmptyState({ actionHref, actionLabel, description, title }: EmptyStateProps) {
   return (
     <div className="px-5 py-10 text-center">
-      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-lg text-stone-500">
-        +
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-stone-500">
+        <PackageOpen className="h-5 w-5" />
       </div>
       <p className="mt-3 text-sm font-semibold text-stone-900">{title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-stone-500">{description}</p>
@@ -401,11 +416,11 @@ export function ActionMenu({ children, label = "More actions", side = "right" }:
   return (
     <details className="relative">
       <summary
-        className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-md border border-stone-300 bg-white text-lg text-stone-600 hover:bg-stone-50 hover:text-stone-900"
+        className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900"
         aria-label={label}
         title={label}
       >
-        ⋯
+        <MoreHorizontal className="h-[18px] w-[18px]" />
       </summary>
       <div
         className={`absolute top-11 z-30 min-w-44 rounded-md border border-stone-200 bg-white p-1 shadow-xl ${

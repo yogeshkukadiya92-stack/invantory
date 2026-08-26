@@ -12,6 +12,7 @@ import {
   menuItemClass,
   useToast,
 } from "@/components/DashboardUI";
+import { Plus, Search } from "lucide-react";
 
 const PAGE_SIZE = 50;
 
@@ -124,8 +125,9 @@ export default function ProductsPage() {
             </ActionMenu>
             <Link
               href="/products/new"
-              className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
             >
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Add product
             </Link>
           </>
@@ -141,14 +143,15 @@ export default function ProductsPage() {
 
       <section className="mt-5 rounded-lg border border-stone-200 bg-white">
         <div className="grid gap-2 border-b border-stone-200 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_170px_150px_150px]">
-          <label>
+          <label className="relative">
             <span className="sr-only">Search products</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search name, SKU, or barcode"
-              className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+              className="w-full rounded-md border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
             />
           </label>
           <label>

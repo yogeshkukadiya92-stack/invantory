@@ -4,6 +4,20 @@ import { ShareLowStockButton } from "@/components/ShareLowStockButton";
 import type { BatchStockRow, StockRow } from "@/lib/types";
 import Link from "next/link";
 import { indiaStartOfDayIso } from "@/lib/date";
+import { PageHeader } from "@/components/DashboardUI";
+import {
+  AlertTriangle,
+  Activity,
+  ArrowDownToLine,
+  ArrowUpRight,
+  Boxes,
+  CheckCircle2,
+  Clock3,
+  IndianRupee,
+  Package,
+  ShoppingCart,
+  type LucideIcon,
+} from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +65,15 @@ export default async function DashboardPage() {
 
   const rows = (stockRows ?? []) as StockRow[];
   const totalProducts = rows.length;
+  const totalUnits = rows.reduce((sum, row) => sum + Number(row.stock), 0);
   const totalValue = rows.reduce((sum, r) => sum + Number(r.stock_value), 0);
   const lowCount = lowStockResult.count ?? lowStock?.length ?? 0;
+  const outOfStockCount = rows.filter((row) => Number(row.stock) <= 0).length;
+  const lowOnlyCount = rows.filter(
+    (row) => Number(row.stock) > 0 && Number(row.stock) <= Number(row.min_stock_level)
+  ).length;
+  const healthyCount = Math.max(0, totalProducts - lowOnlyCount - outOfStockCount);
+  const healthPercent = totalProducts > 0 ? Math.round((healthyCount / totalProducts) * 100) : 100;
   const todayTotal =
     ((todaySales ?? []) as { grand_total: number }[]).reduce(
       (sum, sale) => sum + Number(sale.grand_total),
@@ -70,32 +91,65 @@ export default async function DashboardPage() {
     type: "in" | "out" | "adjustment";
   }[];
 
-  const stats = [
+  const stats: Array<{
+    alert?: boolean;
+    helper: string;
+    icon: LucideIcon;
+    label: string;
+    tone: string;
+    value: string;
+  }> = [
     {
       label: "Today's sales",
       value:
         "₹" + todayTotal.toLocaleString("en-IN", { maximumFractionDigits: 0 }),
+      helper: "Net of today's returns",
+      icon: ShoppingCart,
+      tone: "bg-emerald-50 text-emerald-700",
     },
-    { label: "Products", value: totalProducts.toLocaleString("en-IN") },
+    {
+      label: "Products",
+      value: totalProducts.toLocaleString("en-IN"),
+      helper: `${totalUnits.toLocaleString("en-IN")} total units`,
+      icon: Package,
+      tone: "bg-sky-50 text-sky-700",
+    },
     {
       label: "Stock value",
       value: "₹" + totalValue.toLocaleString("en-IN", { maximumFractionDigits: 0 }),
+      helper: "At recorded purchase cost",
+      icon: IndianRupee,
+      tone: "bg-violet-50 text-violet-700",
     },
-    { label: "Low stock items", value: String(lowCount), alert: lowCount > 0 },
+    {
+      label: "Low stock items",
+      value: String(lowCount),
+      helper: lowCount > 0 ? "Needs attention" : "All levels healthy",
+      alert: lowCount > 0,
+      icon: AlertTriangle,
+      tone: lowCount > 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700",
+    },
   ];
 
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-stone-950">Dashboard</h1>
-          <p className="mt-1 text-sm text-stone-500">Today&apos;s sales, stock health, and recent movement</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/purchases/new" className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">New purchase</Link>
-          <Link href="/sales/new" className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">New sale</Link>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Business overview"
+        title="Dashboard"
+        description="Today's sales, stock health, and recent inventory movement"
+        actions={
+          <>
+            <Link href="/purchases/new" className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-semibold text-stone-700 shadow-sm hover:bg-stone-50">
+              <ArrowDownToLine className="h-4 w-4" />
+              New purchase
+            </Link>
+            <Link href="/sales/new" className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+              <ArrowUpRight className="h-4 w-4" />
+              New sale
+            </Link>
+          </>
+        }
+      />
 
       {loadError && (
         <p role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -103,33 +157,97 @@ export default async function DashboardPage() {
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {stats.map((s) => (
           <div
             key={s.label}
-            className={`rounded-lg border bg-white p-4 ${
+            className={`rounded-lg border bg-white p-4 shadow-[var(--app-shadow)] ${
               s.alert ? "border-red-300" : "border-stone-200"
             }`}
           >
-            <p className="text-sm text-stone-500">{s.label}</p>
-            <p
-              className={`mt-1 text-2xl font-semibold ${
-                s.alert ? "text-red-600" : "text-stone-900"
-              }`}
-            >
-              {s.value}
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-stone-500">{s.label}</p>
+                <p
+                  className={`mt-1.5 text-2xl font-bold ${
+                    s.alert ? "text-red-700" : "text-stone-950"
+                  }`}
+                >
+                  {s.value}
+                </p>
+              </div>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
+                <s.icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
+              </span>
+            </div>
+            <p className="mt-2 min-h-8 text-[11px] font-medium leading-4 text-stone-400 sm:min-h-0">{s.helper}</p>
           </div>
         ))}
       </div>
+
+      <section className="mt-4 grid overflow-hidden rounded-lg border border-stone-200 bg-white lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <div className="flex items-center gap-5 border-b border-stone-200 p-5 lg:border-b-0 lg:border-r">
+          <div className="relative h-28 w-28 shrink-0">
+            <svg className="h-28 w-28 -rotate-90" viewBox="0 0 120 120" role="img" aria-label={`${healthPercent}% products have healthy stock`}>
+              <circle cx="60" cy="60" r="48" fill="none" stroke="#e7eeeb" strokeWidth="12" />
+              <circle
+                cx="60"
+                cy="60"
+                r="48"
+                fill="none"
+                stroke="#006047"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray={`${Math.PI * 96}`}
+                strokeDashoffset={`${Math.PI * 96 * (1 - healthPercent / 100)}`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-stone-950">{healthPercent}%</span>
+              <span className="text-[10px] font-semibold text-stone-500">healthy</span>
+            </div>
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Boxes className="h-[18px] w-[18px] text-emerald-700" />
+              <h2 className="text-sm font-bold text-stone-900">Inventory health</h2>
+            </div>
+            <p className="mt-2 text-sm leading-5 text-stone-500">
+              {healthyCount} of {totalProducts} active products are above their minimum stock level.
+            </p>
+            <Link href="/stock" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+              Open stock workspace
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 divide-x divide-stone-200">
+          <div className="flex min-w-0 flex-col justify-center p-4 sm:p-5">
+            <span className="h-2 w-2 rounded-full bg-emerald-600" />
+            <p className="mt-3 text-2xl font-bold text-stone-950">{healthyCount}</p>
+            <p className="mt-1 text-xs font-semibold text-stone-500">Healthy</p>
+          </div>
+          <div className="flex min-w-0 flex-col justify-center p-4 sm:p-5">
+            <span className="h-2 w-2 rounded-full bg-amber-500" />
+            <p className="mt-3 text-2xl font-bold text-stone-950">{lowOnlyCount}</p>
+            <p className="mt-1 text-xs font-semibold text-stone-500">Running low</p>
+          </div>
+          <div className="flex min-w-0 flex-col justify-center p-4 sm:p-5">
+            <span className="h-2 w-2 rounded-full bg-red-600" />
+            <p className="mt-3 text-2xl font-bold text-stone-950">{outOfStockCount}</p>
+            <p className="mt-1 text-xs font-semibold text-stone-500">Out of stock</p>
+          </div>
+        </div>
+      </section>
 
       <DashboardProductSearch products={rows} />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         {/* Low stock list */}
-        <section className="rounded-lg border border-stone-200 bg-white">
+        <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
-            <h2 className="text-sm font-semibold text-stone-900">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
               Low stock alerts
             </h2>
             <ShareLowStockButton
@@ -142,9 +260,12 @@ export default async function DashboardPage() {
             />
           </div>
           {lowCount === 0 ? (
-            <p className="px-4 py-6 text-sm text-stone-500">
+            <div className="flex items-center gap-3 px-4 py-6 text-sm text-stone-500">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                <CheckCircle2 className="h-[18px] w-[18px]" />
+              </span>
               All good — nothing below minimum level.
-            </p>
+            </div>
           ) : (
             <ul className="divide-y divide-stone-100">
               {(lowStock as StockRow[]).map((item) => (
@@ -171,9 +292,10 @@ export default async function DashboardPage() {
 
         {/* Expiring soon */}
         {expiringRows.length > 0 && (
-          <section className="rounded-lg border border-amber-300 bg-white">
+          <section className="overflow-hidden rounded-lg border border-amber-300 bg-white">
             <div className="border-b border-stone-100 px-4 py-3">
-              <h2 className="text-sm font-semibold text-stone-900">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                <Clock3 className="h-4 w-4 text-amber-600" />
                 Expiring soon (60 days)
               </h2>
             </div>
@@ -219,9 +341,10 @@ export default async function DashboardPage() {
         )}
 
         {/* Recent movements */}
-        <section className="rounded-lg border border-stone-200 bg-white">
+        <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="border-b border-stone-100 px-4 py-3">
-            <h2 className="text-sm font-semibold text-stone-900">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+              <Activity className="h-4 w-4 text-emerald-700" />
               Recent activity
             </h2>
           </div>

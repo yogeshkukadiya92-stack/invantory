@@ -205,7 +205,7 @@ export default function SaleDetailPage({
             )}
           </div>
           <div className="text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
+            <p className="text-xs font-semibold uppercase text-stone-400">
               Tax Invoice
             </p>
             <p className="mt-1 text-sm font-bold text-stone-900">

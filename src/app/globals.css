@@ -1,5 +1,44 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-stone-50: #f7faf9;
+  --color-stone-100: #f0f5f3;
+  --color-stone-200: #dce6e2;
+  --color-stone-300: #c5d2cd;
+  --color-stone-400: #91a39c;
+  --color-stone-500: #6c7e78;
+  --color-stone-600: #50635d;
+  --color-stone-700: #354b44;
+  --color-stone-800: #213b33;
+  --color-stone-900: #15342b;
+  --color-stone-950: #09281f;
+
+  --color-emerald-50: #eaf8f3;
+  --color-emerald-100: #d3f0e6;
+  --color-emerald-200: #a9dfd0;
+  --color-emerald-300: #72c6b1;
+  --color-emerald-400: #39aa90;
+  --color-emerald-500: #138d70;
+  --color-emerald-600: #05745a;
+  --color-emerald-700: #006047;
+  --color-emerald-800: #064d3c;
+  --color-emerald-900: #073f33;
+  --color-emerald-950: #03251f;
+}
+
+:root {
+  --app-canvas: #f3f7f5;
+  --app-surface: #ffffff;
+  --app-ink: #09281f;
+  --app-muted: #6c7e78;
+  --app-line: #dce6e2;
+  --app-brand: #006047;
+  --app-brand-soft: #eaf8f3;
+  --app-shadow: 0 1px 2px rgba(9, 40, 31, 0.04), 0 8px 22px rgba(9, 40, 31, 0.035);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -11,7 +50,7 @@ body {
 }
 
 html {
-  background: #f5f5f4;
+  background: var(--app-canvas);
   color-scheme: light;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -19,8 +58,10 @@ html {
 
 body {
   min-height: 100dvh;
-  background: #f5f5f4;
-  color: #1c1917;
+  background: var(--app-canvas);
+  color: var(--app-ink);
+  font-family: var(--font-sans);
+  letter-spacing: 0;
 }
 
 button,
@@ -29,6 +70,7 @@ input,
 select,
 textarea {
   -webkit-tap-highlight-color: transparent;
+  letter-spacing: 0;
 }
 
 button,
@@ -42,9 +84,47 @@ select:disabled {
   cursor: not-allowed;
 }
 
+.app-shell button,
+.app-shell a,
+.app-shell input,
+.app-shell select,
+.app-shell textarea {
+  transition-duration: 160ms;
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-timing-function: ease-out;
+}
+
+.app-shell input:not([type="checkbox"]):not([type="radio"]),
+.app-shell select,
+.app-shell textarea {
+  box-shadow: 0 1px 1px rgba(9, 40, 31, 0.025);
+}
+
+.app-shell section[class*="border-stone-200"][class*="bg-white"] {
+  box-shadow: var(--app-shadow);
+}
+
+.app-shell table tbody tr {
+  transition: background-color 140ms ease-out;
+}
+
+.app-shell table tbody tr:hover {
+  background: #f7faf9;
+}
+
+.app-shell button:not(:disabled):active,
+.app-shell a:active {
+  transform: translateY(1px);
+}
+
+::selection {
+  background: #a9dfd0;
+  color: #03251f;
+}
+
 input::placeholder,
 textarea::placeholder {
-  color: #a8a29e;
+  color: #91a39c;
 }
 
 details > summary::-webkit-details-marker {
@@ -56,8 +136,13 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid rgba(4, 120, 87, 0.5);
+  outline: 2px solid rgba(0, 96, 71, 0.42);
   outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: #c5d2cd transparent;
+  scrollbar-width: thin;
 }
 
 @media (prefers-reduced-motion: reduce) {

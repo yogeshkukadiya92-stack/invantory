@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/mongodb/client";
 import { indiaDaysAgoStartIso } from "@/lib/date";
 import { LoadingState, PageHeader } from "@/components/DashboardUI";
+import {
+  Banknote,
+  BarChart3,
+  Calculator,
+  FileText,
+  ReceiptText,
+  RotateCcw,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
 
 interface SaleLite {
   created_at: string;
@@ -227,13 +237,20 @@ export default function AnalyticsPage() {
   const PAD = 4;
   const barW = (W - PAD * 2) / DAYS;
 
-  const stats = [
-    { label: `Revenue (${DAYS}d)`, value: inr(revenue) },
-    { label: "Profit (est.)", value: inr(profit), green: profit >= 0 },
-    { label: "GST collected", value: inr(gst) },
-    { label: "Returns", value: "−" + inr(returnsTotal), amber: returnsTotal > 0 },
-    { label: "Invoices", value: String(invoiceCount) },
-    { label: "Avg bill", value: inr(avgBill) },
+  const stats: Array<{
+    amber?: boolean;
+    green?: boolean;
+    icon: LucideIcon;
+    label: string;
+    tone: string;
+    value: string;
+  }> = [
+    { label: `Revenue (${DAYS}d)`, value: inr(revenue), icon: Banknote, tone: "bg-emerald-50 text-emerald-700" },
+    { label: "Profit (est.)", value: inr(profit), green: profit >= 0, icon: TrendingUp, tone: profit >= 0 ? "bg-sky-50 text-sky-700" : "bg-red-50 text-red-700" },
+    { label: "GST collected", value: inr(gst), icon: ReceiptText, tone: "bg-violet-50 text-violet-700" },
+    { label: "Returns", value: "−" + inr(returnsTotal), amber: returnsTotal > 0, icon: RotateCcw, tone: "bg-amber-50 text-amber-700" },
+    { label: "Invoices", value: String(invoiceCount), icon: FileText, tone: "bg-stone-100 text-stone-700" },
+    { label: "Avg bill", value: inr(avgBill), icon: Calculator, tone: "bg-cyan-50 text-cyan-700" },
   ];
 
   if (loading)
@@ -259,25 +276,31 @@ export default function AnalyticsPage() {
       {/* STATS */}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {stats.map((s) => (
-          <div
-            key={s.label}
-            className="rounded-lg border border-stone-200 bg-white p-4"
-          >
-            <p className="text-xs text-stone-500">{s.label}</p>
-            <p
-              className={`mt-1 text-lg font-semibold ${
-                s.green ? "text-emerald-700" : s.amber ? "text-amber-700" : "text-stone-900"
-              }`}
-            >
-              {s.value}
-            </p>
+          <div key={s.label} className="rounded-lg border border-stone-200 bg-white p-4 shadow-[var(--app-shadow)]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-stone-500">{s.label}</p>
+                <p className={`mt-1.5 text-xl font-bold ${s.green ? "text-emerald-700" : s.amber ? "text-amber-700" : "text-stone-950"}`}>
+                  {s.value}
+                </p>
+              </div>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
+                <s.icon className="h-4 w-4" />
+              </span>
+            </div>
           </div>
         ))}
       </div>
 
       {/* DAILY SALES CHART */}
       <section className="mt-4 rounded-lg border border-stone-200 bg-white p-5">
-        <h2 className="text-sm font-semibold text-stone-900">Daily sales</h2>
+        <div className="flex items-center gap-2">
+          <BarChart3 className="h-[18px] w-[18px] text-emerald-700" />
+          <div>
+            <h2 className="text-sm font-bold text-stone-900">Daily sales</h2>
+            <p className="mt-0.5 text-xs text-stone-500">Net revenue trend across the selected 30-day window</p>
+          </div>
+        </div>
         {!days.some((day) => day.total !== 0) ? (
           <p className="py-6 text-center text-sm text-stone-500">
             Aa period ma koi sales nathi
@@ -286,10 +309,21 @@ export default function AnalyticsPage() {
           <>
             <svg
               viewBox={`0 0 ${W} ${H}`}
-              className="mt-3 w-full"
+              className="mt-5 w-full"
               role="img"
               aria-label="Daily sales bar chart"
             >
+              {[0.25, 0.5, 0.75, 1].map((ratio) => (
+                <line
+                  key={ratio}
+                  x1={PAD}
+                  x2={W - PAD}
+                  y1={H - 20 - ratio * (H - 30)}
+                  y2={H - 20 - ratio * (H - 30)}
+                  stroke="#e7eeeb"
+                  strokeWidth="1"
+                />
+              ))}
               {days.map((d, i) => {
                 const h = Math.round((Math.max(0, d.total) / maxDay) * (H - 30));
                 const displayHeight = d.total < 0 ? 4 : Math.max(d.total > 0 ? 2 : 0, h);
@@ -301,7 +335,7 @@ export default function AnalyticsPage() {
                       width={Math.max(2, barW - 3)}
                       height={displayHeight}
                       rx={2}
-                      fill={d.total > 0 ? "#047857" : d.total < 0 ? "#d97706" : "#e7e5e4"}
+                      fill={d.total > 0 ? "#006047" : d.total < 0 ? "#d97706" : "#dce6e2"}
                     >
                       <title>
                         {d.label}: {inr(d.total)}

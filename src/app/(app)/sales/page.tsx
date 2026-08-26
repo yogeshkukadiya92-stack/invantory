@@ -12,6 +12,7 @@ import {
   menuItemClass,
 } from "@/components/DashboardUI";
 import { indiaStartOfDayIso, indiaStartOfMonthIso } from "@/lib/date";
+import { Plus, Search } from "lucide-react";
 
 const PAGE_SIZE = 50;
 
@@ -175,8 +176,9 @@ export default function SalesPage() {
         actions={
           <Link
             href="/sales/new"
-            className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
           >
+            <Plus className="h-4 w-4" aria-hidden="true" />
             New sale
           </Link>
         }
@@ -218,14 +220,15 @@ export default function SalesPage() {
               </button>
             ))}
           </div>
-          <label className="block w-full lg:max-w-sm">
+          <label className="relative block w-full lg:max-w-sm">
             <span className="sr-only">Search current sales</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search invoice or customer"
-              className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+              className="w-full rounded-md border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none"
             />
           </label>
         </div>

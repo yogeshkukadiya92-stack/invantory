@@ -11,6 +11,7 @@ import type {
   Location,
   StockRow,
 } from "@/lib/types";
+import { Gift } from "lucide-react";
 
 interface Line {
   product_id: string;
@@ -20,6 +21,8 @@ interface Line {
   gst_rate: number;
   quantity: string;
   price: string;
+  regular_price: string;
+  is_free: boolean;
 }
 
 export default function NewSalePage() {
@@ -187,6 +190,8 @@ export default function NewSalePage() {
           gst_rate: Number(p.gst_rate) || 0,
           quantity: "1",
           price: String(p.selling_price),
+          regular_price: String(p.selling_price),
+          is_free: false,
         },
       ];
     });
@@ -224,7 +229,33 @@ export default function NewSalePage() {
 
   function updateLine(id: string, field: "quantity" | "price", value: string) {
     setLines((prev) =>
-      prev.map((l) => (l.product_id === id ? { ...l, [field]: value } : l))
+      prev.map((l) =>
+        l.product_id === id
+          ? {
+              ...l,
+              [field]: value,
+              ...(field === "price"
+                ? { regular_price: value, is_free: false }
+                : {}),
+            }
+          : l
+      )
+    );
+  }
+
+  function toggleFreeItem(id: string) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.product_id !== id) return line;
+        return line.is_free
+          ? { ...line, is_free: false, price: line.regular_price || "0" }
+          : {
+              ...line,
+              is_free: true,
+              regular_price: line.price || line.regular_price,
+              price: "0",
+            };
+      })
     );
   }
 
@@ -431,6 +462,7 @@ export default function NewSalePage() {
                   <th className="px-4 py-2 font-medium">Item</th>
                   <th className="px-2 py-2 text-right font-medium">Qty</th>
                   <th className="px-2 py-2 text-right font-medium">Price</th>
+                  <th className="px-2 py-2 text-center font-medium">Free</th>
                   <th className="px-2 py-2 text-right font-medium">GST</th>
                   <th className="px-2 py-2 text-right font-medium">Total</th>
                   <th className="px-2 py-2" />
@@ -471,15 +503,32 @@ export default function NewSalePage() {
                           inputMode="decimal"
                           min="0"
                           step="0.01"
-                          className={`${input} w-24 text-right`}
+                          disabled={l.is_free}
+                          className={`${input} w-24 text-right disabled:bg-stone-100 disabled:text-stone-400`}
                           value={l.price}
                           onChange={(e) =>
                             updateLine(l.product_id, "price", e.target.value)
                           }
                         />
                       </td>
+                      <td className="px-2 py-2 text-center">
+                        <button
+                          type="button"
+                          aria-pressed={l.is_free}
+                          aria-label={`${l.is_free ? "Remove free offer from" : "Give"} ${l.name} for free`}
+                          onClick={() => toggleFreeItem(l.product_id)}
+                          className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
+                            l.is_free
+                              ? "border-emerald-700 bg-emerald-700 text-white"
+                              : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                          }`}
+                        >
+                          <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                          {l.is_free ? "Free" : "Make free"}
+                        </button>
+                      </td>
                       <td className="px-2 py-2 text-right text-xs text-stone-500">
-                        {l.gst_rate}%
+                        {l.is_free ? "0%" : `${l.gst_rate}%`}
                       </td>
                       <td className="px-2 py-2 text-right font-medium text-stone-900">
                         {inr(qty * price)}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/mongodb/client";
 import { useToast } from "@/components/DashboardUI";
+import { LogOut } from "lucide-react";
 
 export function SignOutButton({ fullWidth = false }: { fullWidth?: boolean }) {
   const router = useRouter();
@@ -29,10 +30,11 @@ export function SignOutButton({ fullWidth = false }: { fullWidth?: boolean }) {
       type="button"
       onClick={handleSignOut}
       disabled={signingOut}
-      className={`rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50 ${
         fullWidth ? "w-full" : ""
       }`}
     >
+      <LogOut className="h-4 w-4" />
       {signingOut ? "Signing out..." : "Sign out"}
     </button>
   );
