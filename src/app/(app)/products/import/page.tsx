@@ -8,6 +8,7 @@ import { createClient } from "@/lib/mongodb/client";
 import type { Category } from "@/lib/types";
 
 interface ImportRow {
+  company_name: string | null;
   name: string;
   sku: string | null;
   barcode: string | null;
@@ -25,6 +26,7 @@ interface ImportRow {
 }
 
 const TEMPLATE_COLUMNS = [
+  "Company",
   "Name",
   "SKU",
   "Barcode",
@@ -110,6 +112,7 @@ export default function ImportProductsPage() {
 
     const parsed: ImportRow[] = raw.map((r) => {
       const row: ImportRow = {
+        company_name: norm(r, "Company") || null,
         name: norm(r, "Name"),
         sku: norm(r, "SKU") || null,
         barcode: norm(r, "Barcode") || null,
@@ -233,6 +236,7 @@ export default function ImportProductsPage() {
 
       const { error } = await supabase.rpc("import_products", {
         p_products: chunk.map((r) => ({
+            company_name: r.company_name,
             name: r.name,
             sku: r.sku,
             barcode: r.barcode,

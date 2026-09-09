@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import JsBarcode from "jsbarcode";
-import { PageHeader } from "@/components/DashboardUI";
+import { PageHeader, useToast } from "@/components/DashboardUI";
 import { createClient } from "@/lib/mongodb/client";
+import { downloadBarcodePng } from "@/lib/barcode";
 import type { StockRow } from "@/lib/types";
+import { Download, Printer } from "lucide-react";
 
 interface LabelSelection {
   [productId: string]: number; // copies count
@@ -12,6 +14,7 @@ interface LabelSelection {
 
 export default function LabelsPage() {
   const supabase = createClient();
+  const { showToast } = useToast();
   const [products, setProducts] = useState<StockRow[]>([]);
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<LabelSelection>({});
@@ -91,6 +94,26 @@ export default function LabelsPage() {
   }
 
   const totalLabels = labels.length;
+  const selectedProducts = products.filter((p) => (selection[p.product_id] ?? 0) > 0);
+
+  function downloadOne(product: StockRow) {
+    if (!product.barcode) return;
+    const ok = downloadBarcodePng({
+      barcode: product.barcode,
+      name: product.name,
+      price: showPrice ? Number(product.selling_price) || null : null,
+    });
+    if (!ok) showToast(`${product.name}: barcode image banavi nathi shakayu`, "error");
+  }
+
+  function downloadSelected() {
+    if (selectedProducts.length === 0) return;
+    // Browsers throttle rapid downloads; stagger them slightly.
+    selectedProducts.forEach((product, index) => {
+      window.setTimeout(() => downloadOne(product), index * 250);
+    });
+    showToast(`${selectedProducts.length} barcode PNG download thai rahya che`);
+  }
 
   return (
     <div>
@@ -116,14 +139,26 @@ export default function LabelsPage() {
           title="Print labels"
           description="Select products and the number of barcode labels to print."
           actions={
-            <button
-              type="button"
-              onClick={() => window.print()}
-              disabled={totalLabels === 0}
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              Print {totalLabels > 0 ? `(${totalLabels})` : ""}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={downloadSelected}
+                disabled={selectedProducts.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download PNG{selectedProducts.length > 0 ? ` (${selectedProducts.length})` : ""}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={totalLabels === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Print {totalLabels > 0 ? `(${totalLabels})` : ""}
+              </button>
+            </>
           }
         />
       </div>
@@ -182,6 +217,15 @@ export default function LabelsPage() {
                   <div className="ml-3 flex shrink-0 items-center gap-1">
                     <button
                       type="button"
+                      aria-label={`Download barcode PNG for ${p.name}`}
+                      title="Download PNG"
+                      onClick={() => downloadOne(p)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 text-stone-600 hover:bg-stone-50 hover:text-stone-900"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Decrease label copies for ${p.name}`}
                       onClick={() => setCopies(p.product_id, copies - 1)}
                       className="h-8 w-8 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50"
@@ -228,6 +272,11 @@ export default function LabelsPage() {
             Niche je labels dekhay che e j print thashe — A4 sheet par 3
             columns ma. Thermal label printer hoy to browser ni print
             settings ma paper size select karjo.
+          </p>
+          <p className="mt-2 text-xs text-stone-500">
+            Book ke item par stick karva mate: product na naam pase na
+            download icon thi PNG download karo, pachi sticker paper par print
+            karo.
           </p>
           <p className="mt-2 text-xs text-stone-400">
             Tip: Print dialog ma &quot;Margins: None&quot; ane

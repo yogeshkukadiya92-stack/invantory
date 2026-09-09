@@ -53,7 +53,7 @@ export function DashboardProductSearch({ products }: { products: StockRow[] }) {
     const q = query.trim().toLowerCase();
     const list = q
       ? products.filter((product) =>
-          [product.name, product.sku, product.barcode]
+          [product.name, product.company_name, product.sku, product.barcode]
             .filter(Boolean)
             .some((value) => String(value).toLowerCase().includes(q))
         )

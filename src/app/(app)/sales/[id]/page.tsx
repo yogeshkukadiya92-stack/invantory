@@ -2,14 +2,19 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/mongodb/client";
+import { ConfirmDialog, useToast } from "@/components/DashboardUI";
+import { canDeleteSale } from "@/lib/mongodb/sale-rules";
 import type {
   BusinessSettings,
   Customer,
+  Role,
   Sale,
   SaleItem,
   SaleReturn,
 } from "@/lib/types";
+import { Pencil, Printer, Share2, Trash2, Undo2 } from "lucide-react";
 
 export default function SaleDetailPage({
   params,
@@ -17,8 +22,13 @@ export default function SaleDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const router = useRouter();
   const supabase = createClient();
+  const { showToast } = useToast();
 
+  const [role, setRole] = useState<Role | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [sale, setSale] = useState<Sale | null>(null);
   const [items, setItems] = useState<SaleItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -27,6 +37,30 @@ export default function SaleDetailPage({
   const [soldBy, setSoldBy] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.auth.getUser().then((result: { data?: { user?: { role?: Role } | null } }) => {
+      if (!cancelled) setRole(result.data?.user?.role ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
+  async function handleDelete() {
+    if (!sale || deleting) return;
+    setDeleting(true);
+    const { error: deleteError } = await supabase.rpc("delete_sale", { p_sale_id: sale.id });
+    setDeleting(false);
+    if (deleteError) {
+      showToast(deleteError.message, "error");
+      return;
+    }
+    showToast(`${sale.invoice_no} deleted — stock restored`);
+    router.push("/sales");
+    router.refresh();
+  }
 
   useEffect(() => {
     async function load() {
@@ -113,26 +147,29 @@ export default function SaleDetailPage({
           main { padding: 0 !important; max-width: 100% !important; }
           body { background: white !important; }
           .invoice-card { border: none !important; box-shadow: none !important; }
+          .invoice-card table { min-width: 0 !important; }
         }
       `}</style>
 
-      <div className="no-print flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="no-print flex flex-col gap-3">
         <Link href="/sales" className="text-sm text-stone-500 hover:text-stone-700">
           ← Sales
         </Link>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {returns.length === 0 && (
             <Link
               href={`/sales/${sale.id}/edit`}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
             >
-              Edit
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              Edit bill
             </Link>
           )}
           <Link
             href={`/sales/${sale.id}/return`}
-            className="rounded-lg border border-amber-600 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-600 px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50"
           >
+            <Undo2 className="h-4 w-4" aria-hidden="true" />
             Return items
           </Link>
           <button
@@ -162,17 +199,29 @@ export default function SaleDetailPage({
               );
               if (opened) opened.opener = null;
             }}
-            className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-700 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
           >
-            Share on WhatsApp
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            WhatsApp
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
           >
+            <Printer className="h-4 w-4" aria-hidden="true" />
             Print invoice
           </button>
+          {canDeleteSale(role, returns.length) && (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 sm:col-span-1 sm:ml-auto"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Delete bill
+            </button>
+          )}
         </div>
       </div>
 
@@ -261,9 +310,29 @@ export default function SaleDetailPage({
           </div>
         </div>
 
-        {/* Items */}
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
+        {/* Items — mobile list (screen only) */}
+        <ul className="mt-4 divide-y divide-stone-100 border-y border-stone-200 md:hidden print:hidden">
+          {items.map((it, idx) => (
+            <li key={it.id} className="flex items-start justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-stone-900">
+                  <span className="mr-1.5 text-stone-400">{idx + 1}.</span>
+                  {it.product_name}
+                </p>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  {it.quantity} {it.unit} × {inr(it.price)}
+                  {Number(it.gst_rate) > 0 ? ` · GST ${Number(it.gst_rate)}%` : ""}
+                  {it.hsn_code ? ` · HSN ${it.hsn_code}` : ""}
+                </p>
+              </div>
+              <p className="shrink-0 text-sm font-semibold text-stone-900">{inr(it.line_total)}</p>
+            </li>
+          ))}
+        </ul>
+
+        {/* Items — table (desktop + print) */}
+        <div className="mt-4 hidden overflow-x-auto md:block print:block">
+          <table className="w-full min-w-[620px] text-sm print:min-w-0">
             <thead>
               <tr className="border-y border-stone-200 text-left text-xs text-stone-500">
                 <th className="py-2 font-medium">#</th>
@@ -388,6 +457,19 @@ export default function SaleDetailPage({
           </ul>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onCancel={() => {
+          if (!deleting) setConfirmDelete(false);
+        }}
+        onConfirm={handleDelete}
+        busy={deleting}
+        tone="danger"
+        title={`Delete ${sale.invoice_no}?`}
+        description="The invoice and its items will be removed permanently and the sold quantity will be added back to stock."
+        confirmLabel="Delete bill"
+      />
     </div>
   );
 }

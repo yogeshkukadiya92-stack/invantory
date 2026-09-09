@@ -3,15 +3,18 @@ import { DashboardProductSearch } from "@/components/DashboardProductSearch";
 import { ShareLowStockButton } from "@/components/ShareLowStockButton";
 import type { BatchStockRow, StockRow } from "@/lib/types";
 import Link from "next/link";
-import { indiaStartOfDayIso } from "@/lib/date";
+import { indiaStartOfDayIso, indiaStartOfMonthIso } from "@/lib/date";
+import { formatUnits, summarizeStockFlow, type MovementLike } from "@/lib/stock-summary";
 import { PageHeader } from "@/components/DashboardUI";
 import {
   AlertTriangle,
   Activity,
   ArrowDownToLine,
+  ArrowUpFromLine,
   ArrowUpRight,
   Boxes,
   CheckCircle2,
+  ChevronRight,
   Clock3,
   IndianRupee,
   Package,
@@ -25,6 +28,7 @@ export default async function DashboardPage() {
   const supabase = await createClient();
 
   const today = indiaStartOfDayIso();
+  const monthStart = indiaStartOfMonthIso();
   const [
     stockResult,
     lowStockResult,
@@ -32,6 +36,7 @@ export default async function DashboardPage() {
     salesResult,
     returnsResult,
     expiringResult,
+    flowResult,
   ] = await Promise.all([
     supabase.from("current_stock").select("*").eq("is_active", true),
     supabase.from("low_stock").select("*", { count: "exact" }).limit(10),
@@ -47,6 +52,10 @@ export default async function DashboardPage() {
       .select("*")
       .order("expiry_date")
       .limit(10),
+    supabase
+      .from("stock_movements")
+      .select("type, quantity, created_at")
+      .gte("created_at", monthStart),
   ]);
   const stockRows = stockResult.data;
   const lowStock = lowStockResult.data;
@@ -60,8 +69,10 @@ export default async function DashboardPage() {
     movementResult.error ??
     salesResult.error ??
     returnsResult.error ??
-    expiringResult.error;
+    expiringResult.error ??
+    flowResult.error;
   const expiringRows = (expiring ?? []) as BatchStockRow[];
+  const flow = summarizeStockFlow((flowResult.data ?? []) as MovementLike[]);
 
   const rows = (stockRows ?? []) as StockRow[];
   const totalProducts = rows.length;
@@ -94,6 +105,8 @@ export default async function DashboardPage() {
   const stats: Array<{
     alert?: boolean;
     helper: string;
+    href?: string;
+    hrefLabel?: string;
     icon: LucideIcon;
     label: string;
     tone: string;
@@ -124,10 +137,30 @@ export default async function DashboardPage() {
     {
       label: "Low stock items",
       value: String(lowCount),
-      helper: lowCount > 0 ? "Needs attention" : "All levels healthy",
+      helper: lowCount > 0 ? "Tap to see the list" : "All levels healthy",
       alert: lowCount > 0,
+      href: "/products?stock=low",
+      hrefLabel: "View low stock products",
       icon: AlertTriangle,
       tone: lowCount > 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700",
+    },
+    {
+      label: "Stock in today",
+      value: formatUnits(flow.today.in),
+      helper: `This month: ${formatUnits(flow.month.in)} units`,
+      href: "/stock",
+      hrefLabel: "Open stock history",
+      icon: ArrowDownToLine,
+      tone: "bg-sky-50 text-sky-700",
+    },
+    {
+      label: "Stock out today",
+      value: formatUnits(flow.today.out),
+      helper: `This month: ${formatUnits(flow.month.out)} units`,
+      href: "/stock",
+      hrefLabel: "Open stock history",
+      icon: ArrowUpFromLine,
+      tone: flow.today.out > 0 ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600",
     },
   ];
 
@@ -157,32 +190,49 @@ export default async function DashboardPage() {
         </p>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {stats.map((s) => (
-          <div
-            key={s.label}
-            className={`rounded-lg border bg-white p-4 shadow-[var(--app-shadow)] ${
-              s.alert ? "border-red-300" : "border-stone-200"
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-stone-500">{s.label}</p>
-                <p
-                  className={`mt-1.5 text-2xl font-bold ${
-                    s.alert ? "text-red-700" : "text-stone-950"
-                  }`}
-                >
-                  {s.value}
-                </p>
+      <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {stats.map((s) => {
+          const card = (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-stone-500">{s.label}</p>
+                  <p
+                    className={`mt-1.5 truncate text-2xl font-bold ${
+                      s.alert ? "text-red-700" : "text-stone-950"
+                    }`}
+                  >
+                    {s.value}
+                  </p>
+                </div>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
+                  <s.icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                </span>
               </div>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${s.tone}`}>
-                <s.icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
-              </span>
+              <p className="mt-2 flex min-h-8 items-center gap-1 text-[11px] font-medium leading-4 text-stone-400 sm:min-h-0">
+                {s.helper}
+                {s.href && <ChevronRight className="h-3 w-3" aria-hidden="true" />}
+              </p>
+            </>
+          );
+          const className = `block rounded-lg border bg-white p-4 shadow-[var(--app-shadow)] ${
+            s.alert ? "border-red-300" : "border-stone-200"
+          }`;
+          return s.href ? (
+            <Link
+              key={s.label}
+              href={s.href}
+              aria-label={s.hrefLabel ?? s.label}
+              className={`${className} transition-colors hover:border-emerald-300 hover:bg-emerald-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600`}
+            >
+              {card}
+            </Link>
+          ) : (
+            <div key={s.label} className={className}>
+              {card}
             </div>
-            <p className="mt-2 min-h-8 text-[11px] font-medium leading-4 text-stone-400 sm:min-h-0">{s.helper}</p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <section className="mt-4 grid overflow-hidden rounded-lg border border-stone-200 bg-white lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
@@ -246,10 +296,18 @@ export default async function DashboardPage() {
         {/* Low stock list */}
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-stone-900">
+            <Link
+              href="/products?stock=low"
+              className="flex items-center gap-2 text-sm font-bold text-stone-900 hover:text-emerald-800"
+            >
               <AlertTriangle className="h-4 w-4 text-amber-600" />
               Low stock alerts
-            </h2>
+              {lowCount > 0 && (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                  {lowCount}
+                </span>
+              )}
+            </Link>
             <ShareLowStockButton
               items={((lowStock ?? []) as StockRow[]).map((i) => ({
                 name: i.name,
@@ -269,23 +327,36 @@ export default async function DashboardPage() {
           ) : (
             <ul className="divide-y divide-stone-100">
               {(lowStock as StockRow[]).map((item) => (
-                <li
-                  key={item.product_id}
-                  className="flex items-center justify-between px-4 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-stone-900">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      Min level: {item.min_stock_level} {item.unit}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
-                    {item.stock} left
-                  </span>
+                <li key={item.product_id}>
+                  <Link
+                    href={`/products/${item.product_id}`}
+                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-stone-900">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        Min level: {item.min_stock_level} {item.unit}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                      {item.stock} left
+                    </span>
+                  </Link>
                 </li>
               ))}
+              {lowCount > (lowStock?.length ?? 0) && (
+                <li>
+                  <Link
+                    href="/products?stock=low"
+                    className="flex items-center justify-center gap-1 px-4 py-3 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                  >
+                    View all {lowCount} low stock products
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </li>
+              )}
             </ul>
           )}
         </section>

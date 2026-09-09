@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Modal, PageHeader, useToast } from "@/components/DashboardUI";
+import { BarcodeCameraScanner } from "@/components/BarcodeCameraScanner";
 import { createClient } from "@/lib/mongodb/client";
 import type {
   CreateSaleResult,
@@ -11,7 +12,7 @@ import type {
   Location,
   StockRow,
 } from "@/lib/types";
-import { Gift } from "lucide-react";
+import { Gift, ScanLine } from "lucide-react";
 
 interface Line {
   product_id: string;
@@ -47,6 +48,8 @@ export default function NewSalePage() {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [lastScan, setLastScan] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -116,7 +119,7 @@ export default function NewSalePage() {
         .eq("location_id", locationId)
         .eq("is_active", true)
         .gt("stock", 0)
-        .or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+        .or(`name.ilike.%${q}%,company_name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
         .order("name")
         .limit(8);
       if (cancelled) return;
@@ -200,31 +203,57 @@ export default function NewSalePage() {
     searchRef.current?.focus();
   }
 
-  // Barcode scanner: exact match par Enter → direct add
-  async function handleSearchEnter() {
-    const code = search.trim();
-    if (!code) return;
+  /**
+   * Barcode → sale line. Used by the USB scanner (Enter in the search box)
+   * and the camera scanner. Returns true when a product was added.
+   */
+  async function addByBarcode(rawCode: string, source: "scanner" | "camera") {
+    const code = rawCode.trim();
+    if (!code) return false;
     if (!locationId) {
       setError("Sale location select karo");
-      return;
+      return false;
     }
     const { data, error: lookupError } = await supabase
       .from("location_stock")
       .select("*")
       .eq("location_id", locationId)
       .eq("is_active", true)
-      .gt("stock", 0)
       .eq("barcode", code)
       .limit(1);
     if (lookupError) {
       setError(lookupError.message);
-      return;
+      if (source === "camera") setLastScan(lookupError.message);
+      return false;
     }
-    if (data && data.length > 0) {
-      addProduct(data[0] as StockRow);
-    } else if (results.length > 0) {
-      addProduct(results[0]);
+    const product = ((data ?? []) as StockRow[])[0];
+    if (!product) {
+      const message = `Barcode ${code} koi product sathe match nathi thato`;
+      if (source === "camera") {
+        setLastScan(message);
+        showToast(message, "error");
+      }
+      return false;
     }
+    if (Number(product.stock) <= 0) {
+      const message = `"${product.name}" no aa location par stock nathi`;
+      setLastScan(message);
+      showToast(message, "error");
+      return false;
+    }
+    addProduct(product);
+    const message = `Added: ${product.name}`;
+    setLastScan(message);
+    if (source === "camera") showToast(message);
+    return true;
+  }
+
+  // USB scanner: barcode type kari ne Enter mokle → exact match par direct add
+  async function handleSearchEnter() {
+    const code = search.trim();
+    if (!code) return;
+    const added = await addByBarcode(code, "scanner");
+    if (!added && results.length > 0) addProduct(results[0]);
   }
 
   function updateLine(id: string, field: "quantity" | "price", value: string) {
@@ -411,16 +440,40 @@ export default function NewSalePage() {
         <label htmlFor="sale-product-search" className="mb-1 block text-xs font-medium text-stone-600">
           Product or barcode
         </label>
-        <input
-          id="sale-product-search"
-          ref={searchRef}
-          className={`${input} w-full py-3`}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSearchEnter()}
-          placeholder="Search product or scan barcode"
-          autoComplete="off"
-        />
+        <div className="flex gap-2">
+          <input
+            id="sale-product-search"
+            ref={searchRef}
+            className={`${input} min-w-0 flex-1 py-3`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleSearchEnter();
+              }
+            }}
+            placeholder="Search product or scan barcode"
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setLastScan(null);
+              setScannerOpen(true);
+            }}
+            disabled={!locationId}
+            aria-label="Scan barcode with camera"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+          >
+            <ScanLine className="h-5 w-5" aria-hidden="true" />
+            <span className="hidden sm:inline">Scan</span>
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] text-stone-400">
+          USB scanner thi scan karo (auto add) athva Scan button thi camera vapro.
+        </p>
         {results.length > 0 && (
           <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-stone-200 bg-white shadow-lg">
             {results.map((p) => (
@@ -455,7 +508,83 @@ export default function NewSalePage() {
             Upar search karine items add karo
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile: one card per line */}
+          <ul className="divide-y divide-stone-100 md:hidden">
+            {lines.map((l) => {
+              const qty = parseFloat(l.quantity) || 0;
+              const price = parseFloat(l.price) || 0;
+              return (
+                <li key={l.product_id} className="p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-medium text-stone-900">{l.name}</p>
+                      <p className="text-xs text-stone-400">
+                        Stock: {l.stock} {l.unit} · GST {l.is_free ? "0%" : `${l.gst_rate}%`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeLine(l.product_id)}
+                      className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-stone-500 hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Remove ${l.name}`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-stone-500">Qty</span>
+                      <input
+                        aria-label={`Quantity for ${l.name}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0.001"
+                        step="any"
+                        className={`${input} w-full text-right ${qty > l.stock ? "border-red-400" : ""}`}
+                        value={l.quantity}
+                        onChange={(e) => updateLine(l.product_id, "quantity", e.target.value)}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-stone-500">Price</span>
+                      <input
+                        aria-label={`Price for ${l.name}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        disabled={l.is_free}
+                        className={`${input} w-full text-right disabled:bg-stone-100 disabled:text-stone-400`}
+                        value={l.price}
+                        onChange={(e) => updateLine(l.product_id, "price", e.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      aria-pressed={l.is_free}
+                      aria-label={`${l.is_free ? "Remove free offer from" : "Give"} ${l.name} for free`}
+                      onClick={() => toggleFreeItem(l.product_id)}
+                      className={`inline-flex h-[38px] items-center gap-1 rounded-md border px-2.5 text-xs font-semibold ${
+                        l.is_free
+                          ? "border-emerald-700 bg-emerald-700 text-white"
+                          : "border-stone-300 bg-white text-stone-700"
+                      }`}
+                    >
+                      <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                      Free
+                    </button>
+                  </div>
+                  <p className="mt-2 text-right text-sm font-semibold text-stone-900">
+                    {inr(qty * price)}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+
+          {/* Desktop: table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-stone-100 bg-stone-50 text-left text-xs text-stone-500">
@@ -550,6 +679,7 @@ export default function NewSalePage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -702,6 +832,20 @@ export default function NewSalePage() {
       >
         {saving ? "Saving..." : `Save sale · ${inr(grandTotal)}`}
       </button>
+
+      <BarcodeCameraScanner
+        open={scannerOpen}
+        onClose={() => {
+          setScannerOpen(false);
+          searchRef.current?.focus();
+        }}
+        onScan={async (code) => {
+          await addByBarcode(code, "camera");
+        }}
+        title="Scan items"
+        description="Har scan par item sale ma add thashe — same item fari scan karo to quantity vadhse."
+        lastResult={lastScan}
+      />
 
       <Modal
         open={showQuickAdd}

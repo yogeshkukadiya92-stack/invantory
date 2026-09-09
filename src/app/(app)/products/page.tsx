@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/mongodb/client";
 import type { Category, StockRow } from "@/lib/types";
@@ -12,7 +12,9 @@ import {
   menuItemClass,
   useToast,
 } from "@/components/DashboardUI";
-import { Plus, Search } from "lucide-react";
+import { Barcode, Plus, Search } from "lucide-react";
+import { downloadBarcodePng } from "@/lib/barcode";
+import { parseStockFilter, type StockFilter } from "@/lib/products";
 
 const PAGE_SIZE = 50;
 
@@ -24,7 +26,8 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [stockFilter, setStockFilter] = useState<"all" | "low" | "out">("all");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const urlSynced = useRef(false);
   const [statusFilter, setStatusFilter] = useState<"active" | "inactive" | "all">("active");
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
@@ -58,14 +61,32 @@ export default function ProductsPage() {
     setPage(0);
   }, [categoryFilter, debouncedSearch, statusFilter, stockFilter]);
 
+  // Dashboard "Low stock" card /products?stock=low sathe aave che
+  useEffect(() => {
+    if (!urlSynced.current) {
+      urlSynced.current = true;
+      const fromUrl = parseStockFilter(new URLSearchParams(window.location.search).get("stock"));
+      if (fromUrl !== "all") setStockFilter(fromUrl);
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (stockFilter === "all") url.searchParams.delete("stock");
+    else url.searchParams.set("stock", stockFilter);
+    window.history.replaceState({}, "", url.pathname + url.search);
+  }, [stockFilter]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     let query = supabase
       .from(stockFilter === "low" ? "low_stock" : "current_stock")
-      .select("*", { count: "exact" })
-      .order("name")
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      .select("*", { count: "exact" });
+    // Low / out views: sabse ochho stock pehla, pachi naam
+    query =
+      stockFilter === "all"
+        ? query.order("name")
+        : query.order("stock", { ascending: true }).order("name");
+    query = query.range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
     if (statusFilter !== "all") {
       query = query.eq("is_active", statusFilter === "active");
     }
@@ -74,7 +95,7 @@ export default function ProductsPage() {
     if (debouncedSearch) {
       const safeSearch = debouncedSearch.replace(/[,()]/g, "");
       query = query.or(
-        `name.ilike.%${safeSearch}%,sku.ilike.%${safeSearch}%,barcode.ilike.%${safeSearch}%`
+        `name.ilike.%${safeSearch}%,company_name.ilike.%${safeSearch}%,sku.ilike.%${safeSearch}%,barcode.ilike.%${safeSearch}%`
       );
     }
     const { data, count, error: loadError } = await query;
@@ -114,8 +135,12 @@ export default function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Products"
-        description={`${total.toLocaleString("en-IN")} products matching the current view`}
+        title={stockFilter === "low" ? "Low stock products" : stockFilter === "out" ? "Out of stock products" : "Products"}
+        description={
+          stockFilter === "low"
+            ? `${total.toLocaleString("en-IN")} products at or below their minimum level — lowest first`
+            : `${total.toLocaleString("en-IN")} products matching the current view`
+        }
         actions={
           <>
             <ActionMenu label="Product tools">
@@ -123,6 +148,14 @@ export default function ProductsPage() {
               <Link href="/products/labels" className={menuItemClass}>Print barcode labels</Link>
               <button type="button" onClick={load} className={menuItemClass}>Refresh list</button>
             </ActionMenu>
+            <Link
+              href="/products/labels"
+              className="inline-flex items-center gap-2 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              <Barcode className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Barcode labels</span>
+              <span className="sm:hidden">Labels</span>
+            </Link>
             <Link
               href="/products/new"
               className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
@@ -230,6 +263,11 @@ export default function ProductsPage() {
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
+                      {product.company_name && (
+                        <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                          {product.company_name}
+                        </p>
+                      )}
                       <p className="truncate text-sm font-semibold text-stone-900">{product.name}</p>
                       <p className="mt-0.5 truncate text-xs text-stone-500">
                         {product.barcode ? `Barcode ${product.barcode}` : "No barcode"}
@@ -253,6 +291,22 @@ export default function ProductsPage() {
                   </Link>
                   <ActionMenu label={`Actions for ${product.name}`}>
                     <Link href={`/products/${product.product_id}`} className={menuItemClass}>Edit product</Link>
+                    {product.barcode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = downloadBarcodePng({
+                            barcode: product.barcode!,
+                            name: product.name,
+                            price: Number(product.selling_price) || null,
+                          });
+                          if (!ok) showToast("Barcode image banavi nathi shakayu", "error");
+                        }}
+                        className={menuItemClass}
+                      >
+                        Download barcode PNG
+                      </button>
+                    )}
                     {product.is_active ? (
                       <>
                         <Link href={`/sales/new?product_id=${encodeURIComponent(product.product_id)}`} className={menuItemClass}>Create sale</Link>

@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import JsBarcode from "jsbarcode";
 import { createClient } from "@/lib/mongodb/client";
-import type { Category } from "@/lib/types";
+import type { Category, Supplier } from "@/lib/types";
 import { ConfirmDialog } from "@/components/DashboardUI";
+import { downloadBarcodePng, printBarcodeLabel } from "@/lib/barcode";
+import { collectCompanySuggestions } from "@/lib/products";
+import { Download, Printer } from "lucide-react";
 
 interface Props {
   productId?: string; // hoy to edit mode
@@ -18,6 +21,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
   const barcodeSvgRef = useRef<SVGSVGElement>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [companySuggestions, setCompanySuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(!!productId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +34,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
 
   const [form, setForm] = useState({
+    company_name: "",
     name: "",
     sku: "",
     barcode: initialBarcode ?? "",
@@ -47,12 +52,19 @@ export function ProductForm({ productId, initialBarcode }: Props) {
 
   useEffect(() => {
     async function load() {
-      const { data: cats, error: categoryError } = await supabase
-        .from("categories")
-        .select("*")
-        .order("name");
-      if (categoryError) setError(categoryError.message);
-      setCategories((cats ?? []) as Category[]);
+      const [categoryResult, supplierResult, companyResult] = await Promise.all([
+        supabase.from("categories").select("*").order("name"),
+        supabase.from("suppliers").select("*").order("name"),
+        supabase.from("products").select("company_name").not("company_name", "is", null),
+      ]);
+      if (categoryResult.error) setError(categoryResult.error.message);
+      setCategories((categoryResult.data ?? []) as Category[]);
+      setCompanySuggestions(
+        collectCompanySuggestions(
+          (supplierResult.data ?? []) as Supplier[],
+          (companyResult.data ?? []) as { company_name: string | null }[]
+        )
+      );
 
       if (productId) {
         const { data, error: productError } = await supabase
@@ -69,6 +81,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
           return;
         }
         setForm({
+          company_name: data.company_name ?? "",
           name: data.name,
           sku: data.sku ?? "",
           barcode: data.barcode ?? "",
@@ -178,6 +191,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
 
     const payload = {
       image_url: finalImageUrl,
+      company_name: form.company_name.trim() || null,
       name: form.name.trim(),
       sku: form.sku.trim() || null,
       barcode: form.barcode.trim() || null,
@@ -321,6 +335,26 @@ export function ProductForm({ productId, initialBarcode }: Props) {
         </div>
 
         <div>
+          <label htmlFor="product-company" className={label}>
+            Company / Buyer name
+          </label>
+          <input
+            id="product-company"
+            className={input}
+            list="product-company-suggestions"
+            value={form.company_name}
+            onChange={(e) => set("company_name", e.target.value)}
+            placeholder="e.g. Navneet, Classmate, ABC Traders"
+            autoComplete="off"
+          />
+          <datalist id="product-company-suggestions">
+            {companySuggestions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </div>
+
+        <div>
           <label htmlFor="product-name" className={label}>Product name *</label>
           <input
             id="product-name"
@@ -353,6 +387,39 @@ export function ProductForm({ productId, initialBarcode }: Props) {
           {form.barcode.trim() && (
             <div className="mt-2 overflow-hidden rounded-lg border border-stone-200 bg-white p-2 text-center">
               <svg ref={barcodeSvgRef} className="mx-auto max-w-full" />
+              <div className="mt-2 flex flex-wrap justify-center gap-2 border-t border-stone-100 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadBarcodePng({
+                      barcode: form.barcode.trim(),
+                      name: form.name.trim(),
+                      price: form.selling_price.trim() ? Number(form.selling_price) : null,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Download PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    printBarcodeLabel({
+                      barcode: form.barcode.trim(),
+                      name: form.name.trim(),
+                      price: form.selling_price.trim() ? Number(form.selling_price) : null,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                  Print label
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-stone-400">
+                PNG download karine sticker par print karo, athva direct print karo.
+              </p>
             </div>
           )}
         </div>

@@ -127,6 +127,26 @@ textarea::placeholder {
   color: #91a39c;
 }
 
+/* Mobile: 16px inputs stop iOS Safari from auto-zooming on focus, and keep
+   long text/tables from forcing horizontal page scroll. */
+@media (max-width: 640px) {
+  .app-shell input:not([type="checkbox"]):not([type="radio"]),
+  .app-shell select,
+  .app-shell textarea {
+    font-size: 16px;
+  }
+
+  .app-shell main {
+    overflow-x: clip;
+  }
+
+  .app-shell main img,
+  .app-shell main video,
+  .app-shell main svg {
+    max-width: 100%;
+  }
+}
+
 details > summary::-webkit-details-marker {
   display: none;
 }

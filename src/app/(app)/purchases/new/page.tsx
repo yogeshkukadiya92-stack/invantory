@@ -90,7 +90,7 @@ export default function NewPurchasePage() {
         .order("name");
       if (q) {
         query = query.or(
-          `name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`
+          `name.ilike.%${q}%,company_name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`
         );
       }
       const { data, error: searchError } = await query.limit(8);

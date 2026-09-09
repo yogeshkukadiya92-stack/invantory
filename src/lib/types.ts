@@ -31,6 +31,8 @@ export interface Supplier {
 export interface Product {
   id: string;
   name: string;
+  /** Buyer / company / brand the product belongs to (optional) */
+  company_name?: string | null;
   sku: string | null;
   barcode: string | null;
   category_id: string | null;
@@ -218,6 +220,7 @@ export interface StockMovement {
 export interface StockRow {
   product_id: string;
   name: string;
+  company_name?: string | null;
   sku: string | null;
   barcode: string | null;
   unit: string;

@@ -135,7 +135,7 @@ export default function EditSalePage({ params }: { params: Promise<{ id: string 
         .eq("location_id", sale.location_id)
         .eq("is_active", true)
         .gt("stock", 0)
-        .or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
+        .or(`name.ilike.%${q}%,company_name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`)
         .order("name")
         .limit(8);
       if (cancelled) return;
@@ -307,7 +307,39 @@ export default function EditSalePage({ params }: { params: Promise<{ id: string 
         )}
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-stone-200 bg-white">
+      {/* Mobile: card per line */}
+      <ul className="mt-4 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white md:hidden">
+        {lines.map((line) => {
+          const qty = parseFloat(line.quantity) || 0;
+          const price = parseFloat(line.price) || 0;
+          return (
+            <li key={`m-${line.product_id || line.name}`} className="p-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-medium text-stone-900">{line.name}</p>
+                <button type="button" aria-label={`Remove ${line.name}`} disabled={hasReturns} onClick={() => setLines((prev) => prev.filter((item) => item.product_id !== line.product_id))} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-stone-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40">
+                  Remove
+                </button>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-stone-500">Qty</span>
+                  <input type="number" inputMode="decimal" min="0.001" step="any" aria-label={`Quantity for ${line.name}`} className="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-right disabled:bg-stone-100" value={line.quantity} disabled={hasReturns} onChange={(e) => updateLine(line.product_id, "quantity", e.target.value)} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-stone-500">Price</span>
+                  <input type="number" inputMode="decimal" min="0" step="0.01" aria-label={`Price for ${line.name}`} className="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-right disabled:bg-stone-100" value={line.price} disabled={hasReturns} onChange={(e) => updateLine(line.product_id, "price", e.target.value)} />
+                </label>
+              </div>
+              <p className="mt-2 text-right text-sm font-semibold text-stone-900">{inr(qty * price)}</p>
+            </li>
+          );
+        })}
+        {lines.length === 0 && (
+          <li className="px-4 py-6 text-center text-sm text-stone-500">Koi item nathi — upar search karine add karo</li>
+        )}
+      </ul>
+
+      <div className="mt-4 hidden overflow-x-auto rounded-lg border border-stone-200 bg-white md:block">
         <table className="w-full min-w-[620px] text-sm">
           <thead>
             <tr className="border-b border-stone-100 bg-stone-50 text-left text-xs text-stone-500">

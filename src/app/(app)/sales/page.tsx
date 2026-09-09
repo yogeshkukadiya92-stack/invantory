@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/mongodb/client";
-import type { Sale, SaleStatus } from "@/lib/types";
+import type { Role, Sale, SaleStatus } from "@/lib/types";
 import {
   ActionMenu,
+  ConfirmDialog,
   EmptyState,
   LoadingState,
   PageHeader,
   menuItemClass,
+  useToast,
 } from "@/components/DashboardUI";
 import { indiaStartOfDayIso, indiaStartOfMonthIso } from "@/lib/date";
-import { Plus, Search } from "lucide-react";
+import { canDeleteSale } from "@/lib/mongodb/sale-rules";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 const PAGE_SIZE = 50;
 
@@ -23,7 +26,12 @@ interface SaleRow extends Sale {
 
 export default function SalesPage() {
   const supabase = createClient();
+  const { showToast } = useToast();
   const [rows, setRows] = useState<SaleRow[]>([]);
+  const [role, setRole] = useState<Role | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<SaleRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState<"" | SaleStatus>("");
   const [customerId, setCustomerId] = useState("");
   const [search, setSearch] = useState("");
@@ -38,6 +46,16 @@ export default function SalesPage() {
   useEffect(() => {
     setCustomerId(new URLSearchParams(window.location.search).get("customer_id") ?? "");
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.auth.getUser().then((result: { data?: { user?: { role?: Role } | null } }) => {
+      if (!cancelled) setRole(result.data?.user?.role ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -149,7 +167,23 @@ export default function SalesPage() {
     return () => {
       cancelled = true;
     };
-  }, [customerId, debouncedSearch, page, statusFilter, supabase]);
+  }, [customerId, debouncedSearch, page, reloadKey, statusFilter, supabase]);
+
+  async function confirmDelete() {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    const { error: deleteError } = await supabase.rpc("delete_sale", {
+      p_sale_id: pendingDelete.id,
+    });
+    setDeleting(false);
+    if (deleteError) {
+      showToast(deleteError.message, "error");
+      return;
+    }
+    showToast(`${pendingDelete.invoice_no} deleted — stock restored`);
+    setPendingDelete(null);
+    setReloadKey((key) => key + 1);
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const inr = (value: number) =>
@@ -295,12 +329,32 @@ export default function SalesPage() {
                     </div>
                   </div>
                 </Link>
+                {sale.return_total === 0 && (
+                  <Link
+                    href={`/sales/${sale.id}/edit`}
+                    aria-label={`Edit ${sale.invoice_no}`}
+                    title="Edit bill"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 sm:flex"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
                 <ActionMenu label={`Actions for ${sale.invoice_no}`}>
                   <Link href={`/sales/${sale.id}`} className={menuItemClass}>View invoice</Link>
                   {sale.return_total === 0 && (
-                    <Link href={`/sales/${sale.id}/edit`} className={menuItemClass}>Edit sale</Link>
+                    <Link href={`/sales/${sale.id}/edit`} className={menuItemClass}>Edit bill</Link>
                   )}
                   <Link href={`/sales/${sale.id}/return`} className={menuItemClass}>Create return</Link>
+                  {canDeleteSale(role, sale.return_total) && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(sale)}
+                      className={`${menuItemClass} gap-2 text-red-600 hover:bg-red-50 hover:text-red-700`}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      Delete bill
+                    </button>
+                  )}
                 </ActionMenu>
               </li>
             ))}
@@ -333,6 +387,19 @@ export default function SalesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onCancel={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+        onConfirm={confirmDelete}
+        busy={deleting}
+        tone="danger"
+        title={`Delete ${pendingDelete?.invoice_no ?? "bill"}?`}
+        description="The invoice and its items will be removed permanently and the sold quantity will be added back to stock."
+        confirmLabel="Delete bill"
+      />
     </div>
   );
 }

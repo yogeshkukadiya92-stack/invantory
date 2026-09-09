@@ -12,8 +12,17 @@ import type {
   Supplier,
 } from "@/lib/types";
 import { PageHeader } from "@/components/DashboardUI";
+import { indiaStartOfMonthIso } from "@/lib/date";
+import {
+  formatUnits,
+  summarizeStockFlow,
+  type MovementLike,
+  type StockFlowSummary,
+} from "@/lib/stock-summary";
 import {
   AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Boxes,
   History,
   IndianRupee,
@@ -40,6 +49,7 @@ export default function StockPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
+  const [flow, setFlow] = useState<StockFlowSummary | null>(null);
   const [locStock, setLocStock] = useState<LocationStockRow[]>([]);
   const [batchOptions, setBatchOptions] = useState<BatchStockRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -89,6 +99,19 @@ export default function StockPage() {
     setMovements((data ?? []) as unknown as MovementRow[]);
   }, [supabase]);
 
+  // Aa mahina na in/out totals (summary cards mate)
+  const loadFlow = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("stock_movements")
+      .select("type, quantity, created_at")
+      .gte("created_at", indiaStartOfMonthIso());
+    if (error) {
+      setLoadError(error.message);
+      return;
+    }
+    setFlow(summarizeStockFlow((data ?? []) as MovementLike[]));
+  }, [supabase]);
+
   const loadProducts = useCallback(async () => {
     const { data, error } = await supabase
       .from("current_stock")
@@ -123,6 +146,7 @@ export default function StockPage() {
       }
       loadProducts();
       loadMovements();
+      loadFlow();
     }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,7 +201,7 @@ export default function StockPage() {
   const normalizedStockSearch = stockSearch.trim().toLowerCase();
   const visibleProducts = products.filter((product) => {
     if (!normalizedStockSearch) return true;
-    return [product.name, product.sku, product.barcode]
+    return [product.name, product.company_name, product.sku, product.barcode]
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(normalizedStockSearch));
   });
@@ -290,6 +314,7 @@ export default function StockPage() {
     }));
     loadProducts();
     loadMovements();
+    loadFlow();
   }
 
   async function handleTransfer() {
@@ -326,6 +351,7 @@ export default function StockPage() {
     setTransfer((t) => ({ ...t, quantity: "" }));
     loadProducts();
     loadMovements();
+    loadFlow();
   }
 
   const input =
@@ -390,26 +416,47 @@ export default function StockPage() {
       <div className="mt-4">
         {/* TOTAL STOCK */}
         <section className={`${activePanel === "total" ? "block" : "hidden"} overflow-hidden rounded-lg border border-stone-200 bg-white`}>
-          <div className="grid border-b border-stone-200 sm:grid-cols-3 sm:divide-x sm:divide-stone-200">
-            <div className="flex items-center gap-3 px-4 py-3">
+          <div className="grid grid-cols-2 gap-px border-b border-stone-200 bg-stone-200 lg:grid-cols-5">
+            <div className="flex items-center gap-3 bg-white px-4 py-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><Boxes className="h-[18px] w-[18px]" /></span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500">Total quantity</p>
-                <p className="mt-1 text-xl font-bold text-stone-950">{totalQuantity.toLocaleString("en-IN")}</p>
+                <p className="mt-1 text-xl font-bold text-stone-950">{formatUnits(totalQuantity)}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 border-t border-stone-200 px-4 py-3 sm:border-t-0">
+            <div className="flex items-center gap-3 bg-white px-4 py-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700"><IndianRupee className="h-[18px] w-[18px]" /></span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500">Stock value</p>
-                <p className="mt-1 text-xl font-bold text-stone-950">{inr(totalStockValue)}</p>
+                <p className="mt-1 truncate text-xl font-bold text-stone-950">{inr(totalStockValue)}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 border-t border-stone-200 px-4 py-3 sm:border-t-0">
+            <div className="flex items-center gap-3 bg-white px-4 py-3">
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${lowStockCount > 0 ? "bg-red-50 text-red-700" : "bg-stone-100 text-stone-600"}`}><AlertTriangle className="h-[18px] w-[18px]" /></span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold text-stone-500">Low stock products</p>
                 <p className={`mt-1 text-xl font-bold ${lowStockCount > 0 ? "text-red-700" : "text-stone-950"}`}>{lowStockCount}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white px-4 py-3" data-testid="stock-in-summary">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700"><ArrowDownToLine className="h-[18px] w-[18px]" /></span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-stone-500">Stock in (today)</p>
+                <p className="mt-1 text-xl font-bold text-stone-950">{flow ? formatUnits(flow.today.in) : "—"}</p>
+                <p className="text-[11px] font-medium text-stone-400">
+                  This month: {flow ? formatUnits(flow.month.in) : "—"}
+                </p>
+              </div>
+            </div>
+            <div className="col-span-2 flex items-center gap-3 bg-white px-4 py-3 lg:col-span-1" data-testid="stock-out-summary">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${flow && flow.today.out > 0 ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"}`}><ArrowUpFromLine className="h-[18px] w-[18px]" /></span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-stone-500">Stock out (today)</p>
+                <p className={`mt-1 text-xl font-bold ${flow && flow.today.out > 0 ? "text-amber-700" : "text-stone-950"}`}>{flow ? formatUnits(flow.today.out) : "—"}</p>
+                <p className="text-[11px] font-medium text-stone-400">
+                  This month: {flow ? formatUnits(flow.month.out) : "—"}
+                  {flow && flow.month.outEntries > 0 ? ` · ${flow.month.outEntries} entries` : ""}
+                </p>
               </div>
             </div>
           </div>

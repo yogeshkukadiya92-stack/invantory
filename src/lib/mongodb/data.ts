@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "./connection";
 import { ensureDefaults, type MongoUser } from "./auth";
+import { assertCanDeleteSale } from "./sale-rules";
 
 type Action = "select" | "insert" | "update" | "delete";
 type FilterOp = "eq" | "gte" | "lte" | "gt" | "in" | "not";
@@ -123,6 +124,7 @@ const WRITE_FIELDS: Record<string, Set<string>> = {
   products: new Set([
     "barcode",
     "category_id",
+    "company_name",
     "gst_rate",
     "hsn_code",
     "image_url",
@@ -204,6 +206,9 @@ function normalizeProductValues(row: DocumentRow) {
       row[field] === "" || row[field] === null
         ? null
         : requireNonNegativeNumber(row[field], field);
+  }
+  if ("company_name" in row) {
+    row.company_name = cleanText(row.company_name, "Company name", 160) || null;
   }
   if ("sku" in row) row.sku = cleanText(row.sku, "SKU", 120) || null;
   if ("barcode" in row) row.barcode = cleanText(row.barcode, "Barcode", 120) || null;
@@ -969,7 +974,8 @@ async function addSearchFields(
 }
 
 async function decorateRows(db: Db, table: string, columns: string | undefined, rows: DocumentRow[]) {
-  if (!columns) return rows;
+  // Only relation selects like "products(name)" need extra lookups.
+  if (!columns || !columns.includes("(")) return rows;
   const out = rows.map((row) => ({ ...row }));
 
   if (table === "sales" && columns.includes("customers(")) {
@@ -1381,6 +1387,12 @@ export async function executeRpc(
     if (name === "update_sale") {
       return {
         data: await serializeStockMutation(() => updateSale(db, args, user)),
+        error: null,
+      };
+    }
+    if (name === "delete_sale") {
+      return {
+        data: await serializeStockMutation(() => deleteSale(db, args, user)),
         error: null,
       };
     }
@@ -2006,6 +2018,43 @@ async function updateSale(db: Db, args: DocumentRow, user: MongoUser) {
     throw error;
   }
   return { grand_total: grandTotal, sale_id: saleId };
+}
+
+/**
+ * Delete an invoice. Removing the sale's stock_movements automatically puts
+ * the sold quantity back into stock, because stock is derived from movements.
+ * Admin only; blocked when returns exist against the bill.
+ */
+async function deleteSale(db: Db, args: DocumentRow, user: MongoUser) {
+  const saleId = String(args.p_sale_id ?? "");
+  const sale = saleId ? await db.collection("sales").findOne({ id: saleId }) : null;
+  const returnCount = sale
+    ? await db.collection("sale_returns").countDocuments({ sale_id: saleId })
+    : 0;
+  assertCanDeleteSale({ role: user.role, returnCount, saleExists: !!sale });
+
+  const [saleItems, movements] = await Promise.all([
+    db.collection("sale_items").find({ sale_id: saleId }).toArray(),
+    db.collection("stock_movements").find({ sale_id: saleId }).toArray(),
+  ]);
+  try {
+    await db.collection("stock_movements").deleteMany({ sale_id: saleId });
+    await db.collection("sale_items").deleteMany({ sale_id: saleId });
+    await db.collection("sales").deleteOne({ id: saleId });
+  } catch (error) {
+    // Best-effort restore so the invoice is never left half-deleted.
+    await db.collection("stock_movements").deleteMany({ sale_id: saleId });
+    await db.collection("sale_items").deleteMany({ sale_id: saleId });
+    if (movements.length) await db.collection("stock_movements").insertMany(movements);
+    if (saleItems.length) await db.collection("sale_items").insertMany(saleItems);
+    if (sale) await db.collection("sales").replaceOne({ id: saleId }, sale, { upsert: true });
+    throw error;
+  }
+  return {
+    invoice_no: sale!.invoice_no,
+    restored_items: saleItems.length,
+    sale_id: saleId,
+  };
 }
 
 async function createPurchaseOrder(db: Db, args: DocumentRow, user: MongoUser) {
