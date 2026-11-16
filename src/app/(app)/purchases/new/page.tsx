@@ -7,6 +7,7 @@ import type { Location, StockRow, Supplier } from "@/lib/types";
 import { Modal } from "@/components/DashboardUI";
 
 interface Line {
+  id: string;
   product_id: string;
   name: string;
   unit: string;
@@ -113,17 +114,10 @@ export default function NewPurchasePage() {
   function addProduct(p: StockRow) {
     setError(null);
     setLines((prev) => {
-      const existing = prev.find((l) => l.product_id === p.product_id);
-      if (existing) {
-        return prev.map((l) =>
-          l.product_id === p.product_id
-            ? { ...l, quantity: String((parseFloat(l.quantity) || 0) + 1) }
-            : l
-        );
-      }
       return [
         ...prev,
         {
+          id: crypto.randomUUID(),
           product_id: p.product_id,
           name: p.name,
           unit: p.unit,
@@ -139,12 +133,12 @@ export default function NewPurchasePage() {
 
   function updateLine(id: string, field: "quantity" | "cost", value: string) {
     setLines((prev) =>
-      prev.map((l) => (l.product_id === id ? { ...l, [field]: value } : l))
+      prev.map((l) => (l.id === id ? { ...l, [field]: value } : l))
     );
   }
 
   function removeLine(id: string) {
-    setLines((prev) => prev.filter((l) => l.product_id !== id));
+    setLines((prev) => prev.filter((l) => l.id !== id));
   }
 
   const total = lines.reduce(
@@ -379,7 +373,7 @@ export default function NewPurchasePage() {
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {lines.map((l) => (
-                  <tr key={l.product_id}>
+                  <tr key={l.id}>
                     <td className="px-4 py-2">
                       <p className="font-medium text-stone-900">{l.name}</p>
                       <p className="text-xs text-stone-400">
@@ -396,7 +390,7 @@ export default function NewPurchasePage() {
                         value={l.quantity}
                         aria-label={`Quantity for ${l.name}`}
                         onChange={(e) =>
-                          updateLine(l.product_id, "quantity", e.target.value)
+                          updateLine(l.id, "quantity", e.target.value)
                         }
                       />
                     </td>
@@ -410,7 +404,7 @@ export default function NewPurchasePage() {
                         value={l.cost}
                         aria-label={`Cost for ${l.name}`}
                         onChange={(e) =>
-                          updateLine(l.product_id, "cost", e.target.value)
+                          updateLine(l.id, "cost", e.target.value)
                         }
                       />
                     </td>
@@ -423,7 +417,7 @@ export default function NewPurchasePage() {
                     <td className="px-2 py-2 text-right">
                       <button
                         type="button"
-                        onClick={() => removeLine(l.product_id)}
+                        onClick={() => removeLine(l.id)}
                         className="px-1 text-stone-400 hover:text-red-600"
                         aria-label={`Remove ${l.name}`}
                         title="Remove"

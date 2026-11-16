@@ -559,6 +559,16 @@ async function normalizeProducts(db: Db) {
       { $set: { unit: "pcs" } }
     ),
   ]);
+  const missing = await db.collection("products").find({ barcode: { $exists: false } }).toArray();
+  if (missing.length) {
+    await db.collection("products").bulkWrite(missing.map((product) => ({
+      updateOne: {
+        filter: { _id: product._id, barcode: { $exists: false } },
+        update: { $set: { barcode: `INV-${randomUUID()}` } },
+      },
+    })));
+  }
+
 }
 
 async function normalizeStockMovements(db: Db) {
@@ -1045,7 +1055,7 @@ function makeInsertRows(table: string, values: unknown, user: MongoUser | null) 
     row.created_at = created;
     if (table === "products") {
       if (row.sku === null || row.sku === "") delete row.sku;
-      if (row.barcode === null || row.barcode === "") delete row.barcode;
+      if (!row.barcode) row.barcode = `INV-${randomUUID()}`;
       row.is_active = row.is_active ?? true;
       row.created_by = user?.id ?? null;
       row.updated_at = row.updated_at ?? created;
@@ -1197,7 +1207,7 @@ async function updateRows(db: Db, query: QueryRequest) {
     }
     if (values.barcode === null || values.barcode === "") {
       delete values.barcode;
-      unset.barcode = "";
+      // Preserve the existing product barcode when an edit leaves it blank.
     }
   }
   if (query.table === "business_settings") values.updated_at = nowIso();
@@ -2060,7 +2070,6 @@ async function deleteSale(db: Db, args: DocumentRow, user: MongoUser) {
 async function createPurchaseOrder(db: Db, args: DocumentRow, user: MongoUser) {
   const items = Array.isArray(args.p_items) ? args.p_items : [];
   if (items.length === 0) throw new Error("PO ma ochha ma ochhi 1 item joie");
-  assertUniqueValues(items, "product_id", "Purchase product");
   const receiveNow = args.p_receive_now === true;
   const locationId = args.p_location_id
     ? String(args.p_location_id)
@@ -2158,7 +2167,6 @@ async function updatePurchaseOrder(db: Db, args: DocumentRow, user: MongoUser) {
   if (po.status === "cancelled") throw new Error("Cancelled PO edit nathi thai shaktu");
   const items = Array.isArray(args.p_items) ? args.p_items : [];
   if (items.length === 0) throw new Error("PO ma ochha ma ochhi 1 item joie");
-  assertUniqueValues(items, "product_id", "Purchase product");
   const [oldMovements, oldItems] = await Promise.all([
     db.collection("stock_movements").find({ po_id: poId }).toArray(),
     db.collection("purchase_order_items").find({ po_id: poId }).toArray(),

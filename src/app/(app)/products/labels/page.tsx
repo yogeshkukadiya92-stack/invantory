@@ -5,6 +5,7 @@ import JsBarcode from "jsbarcode";
 import { PageHeader, useToast } from "@/components/DashboardUI";
 import { createClient } from "@/lib/mongodb/client";
 import { downloadBarcodePng } from "@/lib/barcode";
+import { stockLabelCount } from "@/lib/stock-labels";
 import type { StockRow } from "@/lib/types";
 import { Download, Printer } from "lucide-react";
 
@@ -35,7 +36,11 @@ export default function LabelsPage() {
         setLoading(false);
         return;
       }
-      setProducts((data ?? []) as StockRow[]);
+      const rows = (data ?? []) as StockRow[];
+      setProducts(rows);
+      const productId = new URLSearchParams(window.location.search).get("product_id");
+      const product = rows.find((row) => row.product_id === productId);
+      if (product) setSelection({ [product.product_id]: stockLabelCount(product.stock) });
       setLoading(false);
     }
     load();
@@ -55,7 +60,7 @@ export default function LabelsPage() {
   const labels = useMemo(() => {
     const list: { product: StockRow; key: string }[] = [];
     for (const p of products) {
-      const copies = selection[p.product_id] ?? 0;
+      const copies = selection[p.product_id] ? stockLabelCount(p.stock) : 0;
       for (let i = 0; i < copies; i++) {
         list.push({ product: p, key: `${p.product_id}-${i}` });
       }
@@ -88,7 +93,7 @@ export default function LabelsPage() {
     setSelection((s) => {
       const next = { ...s };
       if (copies <= 0) delete next[productId];
-      else next[productId] = Math.min(copies, 99);
+      else next[productId] = stockLabelCount(products.find((product) => product.product_id === productId)?.stock);
       return next;
     });
   }
@@ -115,6 +120,25 @@ export default function LabelsPage() {
     showToast(`${selectedProducts.length} barcode PNG download thai rahya che`);
   }
 
+  async function printSelected() {
+    const { data, error: stockError } = await supabase.from("current_stock").select("*").eq("is_active", true).not("barcode", "is", null).order("name");
+    if (stockError) {
+      showToast(stockError.message, "error");
+      return;
+    }
+    const latest = (data ?? []) as StockRow[];
+    const changed = selectedProducts.some((product) => {
+      const current = latest.find((row) => row.product_id === product.product_id);
+      return !current || current.stock !== product.stock || current.barcode !== product.barcode || current.name !== product.name || current.selling_price !== product.selling_price;
+    });
+    if (changed) {
+      setProducts(latest);
+      showToast("Stock update thayu che. Labels check karine fari Print karo.", "error");
+      return;
+    }
+    window.print();
+  }
+
   return (
     <div>
       <style>{`
@@ -137,7 +161,7 @@ export default function LabelsPage() {
       <div className="print:hidden">
         <PageHeader
           title="Print labels"
-          description="Select products and the number of barcode labels to print."
+          description="Select products to print one label per unit in stock."
           actions={
             <>
               <button
@@ -151,7 +175,7 @@ export default function LabelsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printSelected}
                 disabled={totalLabels === 0}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
               >
@@ -200,7 +224,7 @@ export default function LabelsPage() {
               </li>
             )}
             {filtered.map((p) => {
-              const copies = selection[p.product_id] ?? 0;
+              const copies = selection[p.product_id] ? stockLabelCount(p.stock) : 0;
               return (
                 <li
                   key={p.product_id}
@@ -211,7 +235,7 @@ export default function LabelsPage() {
                       {p.name}
                     </p>
                     <p className="truncate font-mono text-xs text-stone-500">
-                      {p.barcode}
+                      {p.barcode} · Stock: {p.stock} {p.unit}
                     </p>
                   </div>
                   <div className="ml-3 flex shrink-0 items-center gap-1">
@@ -224,35 +248,17 @@ export default function LabelsPage() {
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Decrease label copies for ${p.name}`}
-                      onClick={() => setCopies(p.product_id, copies - 1)}
-                      className="h-8 w-8 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50"
-                    >
-                      −
-                    </button>
-                    <input
-                      aria-label={`Label copies for ${p.name}`}
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      max="99"
-                      value={copies || ""}
-                      onChange={(e) =>
-                        setCopies(p.product_id, parseInt(e.target.value) || 0)
-                      }
-                      placeholder="0"
-                      className="h-8 w-12 rounded-lg border border-stone-300 text-center text-sm"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Increase label copies for ${p.name}`}
-                      onClick={() => setCopies(p.product_id, copies + 1)}
-                      className="h-8 w-8 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50"
-                    >
-                      +
-                    </button>
+                    <label className="flex items-center gap-2 text-sm text-stone-700">
+                      <input
+                        type="checkbox"
+                        aria-label={`Print stock labels for ${p.name}`}
+                        checked={copies > 0}
+                        disabled={stockLabelCount(p.stock) === 0}
+                        onChange={(e) => setCopies(p.product_id, e.target.checked ? stockLabelCount(p.stock) : 0)}
+                        className="h-4 w-4 accent-emerald-700"
+                      />
+                      {stockLabelCount(p.stock)} labels
+                    </label>
                   </div>
                 </li>
               );

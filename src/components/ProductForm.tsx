@@ -6,7 +6,7 @@ import JsBarcode from "jsbarcode";
 import { createClient } from "@/lib/mongodb/client";
 import type { Category, Supplier } from "@/lib/types";
 import { ConfirmDialog } from "@/components/DashboardUI";
-import { downloadBarcodePng, printBarcodeLabel } from "@/lib/barcode";
+import { downloadBarcodePng } from "@/lib/barcode";
 import { collectCompanySuggestions } from "@/lib/products";
 import { Download, Printer } from "lucide-react";
 
@@ -133,10 +133,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
   }
 
   function generateBarcode() {
-    // 12-digit unique code: timestamp + random
-    const code =
-      String(Date.now()).slice(-10) +
-      String(Math.floor(Math.random() * 90) + 10);
+    const code = `INV-${crypto.randomUUID()}`;
     set("barcode", code);
   }
 
@@ -404,13 +401,8 @@ export function ProductForm({ productId, initialBarcode }: Props) {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    printBarcodeLabel({
-                      barcode: form.barcode.trim(),
-                      name: form.name.trim(),
-                      price: form.selling_price.trim() ? Number(form.selling_price) : null,
-                    })
-                  }
+                  disabled={!productId}
+                  onClick={() => router.push(`/products/labels?product_id=${encodeURIComponent(productId!)}`)}
                   className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
                   <Printer className="h-3.5 w-3.5" aria-hidden="true" />
@@ -418,7 +410,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
                 </button>
               </div>
               <p className="mt-1.5 text-[11px] text-stone-400">
-                PNG download karine sticker par print karo, athva direct print karo.
+                Save karya pachi stock jetli labels print kari shaksho.
               </p>
             </div>
           )}

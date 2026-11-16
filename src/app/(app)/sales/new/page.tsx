@@ -173,9 +173,18 @@ export default function NewSalePage() {
   }, [locationId, supabase]);
 
   function addProduct(p: StockRow) {
+    const currentQuantity = Number(lines.find((line) => line.product_id === p.product_id)?.quantity) || 0;
+    if (currentQuantity + 1 > Number(p.stock)) {
+      const message = `"${p.name}" no stock ochho che (available: ${p.stock})`;
+      setError(message);
+      setLastScan(message);
+      showToast(message, "error");
+      return false;
+    }
     setError(null);
     setLines((prev) => {
       const existing = prev.find((l) => l.product_id === p.product_id);
+      if ((Number(existing?.quantity) || 0) + 1 > Number(p.stock)) return prev;
       if (existing) {
         return prev.map((l) =>
           l.product_id === p.product_id
@@ -201,6 +210,7 @@ export default function NewSalePage() {
     setSearch("");
     setResults([]);
     searchRef.current?.focus();
+    return true;
   }
 
   /**
@@ -241,7 +251,7 @@ export default function NewSalePage() {
       showToast(message, "error");
       return false;
     }
-    addProduct(product);
+    if (!addProduct(product)) return false;
     const message = `Added: ${product.name}`;
     setLastScan(message);
     if (source === "camera") showToast(message);
@@ -253,7 +263,7 @@ export default function NewSalePage() {
     const code = search.trim();
     if (!code) return;
     const added = await addByBarcode(code, "scanner");
-    if (!added && results.length > 0) addProduct(results[0]);
+    if (!added && results.length > 0 && !results.some((product) => product.barcode === code)) addProduct(results[0]);
   }
 
   function updateLine(id: string, field: "quantity" | "price", value: string) {

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/mongodb/client";
 import type { PurchaseOrder, PurchaseOrderItem, StockRow, Supplier } from "@/lib/types";
 
 interface Line {
+  id: string;
   product_id: string;
   name: string;
   unit: string;
@@ -53,6 +54,7 @@ export default function EditPurchasePage({ params }: { params: Promise<{ id: str
       setSuppliers((supplierResult.data ?? []) as Supplier[]);
       setLines(
         ((itemResult.data ?? []) as PurchaseOrderItem[]).map((item) => ({
+          id: item.id,
           product_id: item.product_id ?? "",
           name: item.product_name,
           unit: item.unit,
@@ -100,17 +102,10 @@ export default function EditPurchasePage({ params }: { params: Promise<{ id: str
   function addProduct(product: StockRow) {
     setError(null);
     setLines((prev) => {
-      const existing = prev.find((line) => line.product_id === product.product_id);
-      if (existing) {
-        return prev.map((line) =>
-          line.product_id === product.product_id
-            ? { ...line, quantity: String((parseFloat(line.quantity) || 0) + 1) }
-            : line
-        );
-      }
       return [
         ...prev,
         {
+          id: crypto.randomUUID(),
           product_id: product.product_id,
           name: product.name,
           unit: product.unit,
@@ -126,7 +121,7 @@ export default function EditPurchasePage({ params }: { params: Promise<{ id: str
   }
 
   function updateLine(id: string, field: "quantity" | "cost", value: string) {
-    setLines((prev) => prev.map((line) => (line.product_id === id ? { ...line, [field]: value } : line)));
+    setLines((prev) => prev.map((line) => (line.id === id ? { ...line, [field]: value } : line)));
   }
 
   const total = lines.reduce((sum, line) => sum + (parseFloat(line.quantity) || 0) * (parseFloat(line.cost) || 0), 0);
@@ -266,17 +261,17 @@ export default function EditPurchasePage({ params }: { params: Promise<{ id: str
               const qty = parseFloat(line.quantity) || 0;
               const cost = parseFloat(line.cost) || 0;
               return (
-                <tr key={line.product_id || line.name}>
+                <tr key={line.id}>
                   <td className="px-4 py-2 font-medium text-stone-900">{line.name}</td>
                   <td className="px-2 py-2 text-right">
-                    <input type="number" inputMode="decimal" min="0.001" step="any" aria-label={`Quantity for ${line.name}`} className="w-20 rounded-lg border border-stone-300 px-2 py-1.5 text-right" value={line.quantity} disabled={po.status === "cancelled"} onChange={(e) => updateLine(line.product_id, "quantity", e.target.value)} />
+                    <input type="number" inputMode="decimal" min="0.001" step="any" aria-label={`Quantity for ${line.name}`} className="w-20 rounded-lg border border-stone-300 px-2 py-1.5 text-right" value={line.quantity} disabled={po.status === "cancelled"} onChange={(e) => updateLine(line.id, "quantity", e.target.value)} />
                   </td>
                   <td className="px-2 py-2 text-right">
-                    <input type="number" inputMode="decimal" min="0" step="any" aria-label={`Cost for ${line.name}`} className="w-24 rounded-lg border border-stone-300 px-2 py-1.5 text-right" value={line.cost} disabled={po.status === "cancelled"} onChange={(e) => updateLine(line.product_id, "cost", e.target.value)} />
+                    <input type="number" inputMode="decimal" min="0" step="any" aria-label={`Cost for ${line.name}`} className="w-24 rounded-lg border border-stone-300 px-2 py-1.5 text-right" value={line.cost} disabled={po.status === "cancelled"} onChange={(e) => updateLine(line.id, "cost", e.target.value)} />
                   </td>
                   <td className="px-2 py-2 text-right font-medium">{inr(qty * cost)}</td>
                   <td className="px-2 py-2 text-right">
-                    <button type="button" aria-label={`Remove ${line.name}`} disabled={po.status === "cancelled"} onClick={() => setLines((prev) => prev.filter((item) => item.product_id !== line.product_id))} className="text-stone-400 hover:text-red-600 disabled:opacity-40">
+                    <button type="button" aria-label={`Remove ${line.name}`} disabled={po.status === "cancelled"} onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))} className="text-stone-400 hover:text-red-600 disabled:opacity-40">
                       Remove
                     </button>
                   </td>
