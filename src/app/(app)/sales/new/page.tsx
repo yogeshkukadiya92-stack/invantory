@@ -267,6 +267,15 @@ export default function NewSalePage() {
   }
 
   function updateLine(id: string, field: "quantity" | "price", value: string) {
+    if (field === "quantity" && value.trim()) {
+      const line = lines.find((item) => item.product_id === id);
+      const quantity = Number(value);
+      if (line && (!Number.isFinite(quantity) || quantity > line.stock)) {
+        setError(`"${line.name}" ni quantity stock karta vadhare na hoi shake (available: ${line.stock} ${line.unit})`);
+        return;
+      }
+    }
+    setError(null);
     setLines((prev) =>
       prev.map((l) =>
         l.product_id === id
@@ -367,7 +376,7 @@ export default function NewSalePage() {
     for (const l of lines) {
       const qty = parseFloat(l.quantity);
       const price = parseFloat(l.price);
-      if (!qty || qty <= 0) {
+      if (!Number.isFinite(qty) || qty <= 0) {
         setError(`"${l.name}" ni quantity valid nathi`);
         return;
       }
@@ -550,6 +559,7 @@ export default function NewSalePage() {
                         type="number"
                         inputMode="decimal"
                         min="0.001"
+                        max={l.stock}
                         step="any"
                         className={`${input} w-full text-right ${qty > l.stock ? "border-red-400" : ""}`}
                         value={l.quantity}
@@ -625,6 +635,7 @@ export default function NewSalePage() {
                           type="number"
                           inputMode="decimal"
                           min="0.001"
+                          max={l.stock}
                           step="any"
                           className={`${input} w-20 text-right ${
                             qty > l.stock ? "border-red-400" : ""

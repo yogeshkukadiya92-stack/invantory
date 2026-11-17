@@ -92,7 +92,7 @@ export function ProductForm({ productId, initialBarcode }: Props) {
           selling_price: Number(data.selling_price) > 0 ? String(data.selling_price) : "",
           mrp: Number(data.mrp) > 0 ? String(data.mrp) : "",
           weight_grams: Number(data.weight_grams) > 0 ? String(data.weight_grams) : "",
-          min_stock_level: Number(data.min_stock_level) > 0 ? String(data.min_stock_level) : "",
+          min_stock_level: String(data.min_stock_level ?? 0),
           hsn_code: data.hsn_code ?? "",
           gst_rate: String(data.gst_rate ?? 0),
         });
@@ -530,17 +530,22 @@ export function ProductForm({ productId, initialBarcode }: Props) {
             />
           </div>
           <div>
-            <label htmlFor="product-min-stock" className={label}>Min stock level</label>
+            <label htmlFor="product-min-stock" className={label}>Minimum stock</label>
             <input
               id="product-min-stock"
+              aria-describedby="product-min-stock-help"
               type="number"
-              inputMode="numeric"
+              inputMode="decimal"
+              step="any"
               min="0"
               className={input}
               value={form.min_stock_level}
               onChange={(e) => set("min_stock_level", e.target.value)}
               placeholder="0"
             />
+            <p id="product-min-stock-help" className="mt-1 text-xs text-stone-500">
+              Low-stock alert ni limit. Product save karya pachi pan badli shaksho.
+            </p>
           </div>
           <div>
             <label htmlFor="product-weight" className={label}>Weight (grams)</label>
