@@ -422,6 +422,9 @@ async function ensureIndexes(db: Db) {
       { product_id: 1, batch_no: 1 },
       { unique: true }
     ),
+    db.collection("sales").createIndex({ created_by: 1, mobile_request: 1 }, {
+      unique: true, partialFilterExpression: { mobile_request: { $type: "string" } },
+    }),
     db.collection("sales").createIndex({ invoice_no: 1 }, { unique: true }),
     db.collection("sales").createIndex({ created_at: -1 }),
     db.collection("sales").createIndex({ customer_id: 1, created_at: -1 }),
@@ -1388,11 +1391,44 @@ export async function executeRpc(
     if (name === "set_default_location") {
       return { data: await setDefaultLocation(db, args, user), error: null };
     }
-    if (name === "create_sale") {
+    if (name === "create_sale" || name === "create_mobile_sale") {
+      if (name === "create_mobile_sale" && !args.p_request_id) return error("Missing bill request ID");
       return {
         data: await serializeStockMutation(() => createSale(db, args, user)),
         error: null,
       };
+    }
+    if (name === "record_sale_payment") {
+      const saleId = String(args.p_sale_id ?? "");
+      const requestId = String(args.p_request_id ?? "");
+      const amount = Number(args.p_amount);
+      const method = String(args.p_method ?? "");
+      if (!/^[a-zA-Z0-9-]{16,80}$/.test(requestId) || !Number.isFinite(amount) ||
+          amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001 ||
+          !["cash", "upi", "card"].includes(method)) return error("Invalid payment details");
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const sale = await db.collection("sales").findOne({ id: saleId });
+        if (!sale) return error("Bill not found");
+        const receipts = sale.payment_receipts ?? [];
+        const previous = receipts.find((receipt: DocumentRow) => receipt.request_id === requestId);
+        if (previous) {
+          if (previous.amount !== amount || previous.method !== method) return error("Payment request already used");
+          return { data: { saved: true }, error: null };
+        }
+        const paid = Number(sale.paid_amount ?? 0);
+        const next = Math.round((paid + amount) * 100) / 100;
+        if (next > Number(sale.grand_total)) return error("Payment exceeds invoice balance. Refresh the bill");
+        const result = await db.collection("sales").updateOne(
+          { id: saleId, paid_amount: sale.paid_amount ?? null, grand_total: sale.grand_total, "payment_receipts.request_id": { $ne: requestId } },
+          { $set: {
+            paid_amount: next,
+            status: next === Number(sale.grand_total) ? "paid" : "partial",
+            payment_receipts: [...receipts, { request_id: requestId, amount, method, received_by: user.id, created_at: nowIso() }],
+          } }
+        );
+        if (result.modifiedCount) return { data: { saved: true }, error: null };
+      }
+      return error("Bill changed. Retry this payment");
     }
     if (name === "update_sale") {
       return {
@@ -1435,6 +1471,9 @@ export async function executeRpc(
     }
     return error(`Unknown RPC: ${name}`);
   } catch (err) {
+    if (name === "create_mobile_sale" && err instanceof SaleValidationError) {
+      return { data: { rejected: true, message: err.message }, error: null };
+    }
     return error(err instanceof Error ? err.message : "Request failed");
   }
 }
@@ -1705,14 +1744,25 @@ async function setDefaultLocation(db: Db, args: DocumentRow, user: MongoUser) {
   return { location_id: locationId };
 }
 
+class SaleValidationError extends Error {}
+
 async function createSale(db: Db, args: DocumentRow, user: MongoUser) {
+  const requestId = args.p_request_id;
+  if (requestId !== undefined) {
+    if (typeof requestId !== "string" || !/^[0-9a-f]{32}$/.test(requestId)) throw new Error("Invalid bill request");
+    const saved = await db.collection("sales").findOne({ created_by: user.id, mobile_request: requestId });
+    if (saved) {
+      if (!saved.mobile_complete) throw new Error("Bill is being processed. Check again shortly.");
+      return { grand_total: saved.grand_total, invoice_no: saved.invoice_no, sale_id: saved.id };
+    }
+  }
   const items = Array.isArray(args.p_items) ? args.p_items : [];
-  if (items.length === 0) throw new Error("Sale ma ochha ma ochhi 1 item joie");
+  if (items.length === 0) throw new SaleValidationError("Sale ma ochha ma ochhi 1 item joie");
   assertUniqueValues(items, "product_id", "Sale product");
   const discount = requireNonNegativeNumber(args.p_discount ?? 0, "Discount");
   const locationId = args.p_location_id ? String(args.p_location_id) : await getDefaultLocationId(db);
   const location = await db.collection("locations").findOne({ id: locationId });
-  if (!location) throw new Error("Location not found");
+  if (!location) throw new SaleValidationError("Location not found");
   const products = await db
     .collection("products")
     .find(idFilter(items.map((item) => String(item.product_id ?? ""))))
@@ -1723,15 +1773,15 @@ async function createSale(db: Db, args: DocumentRow, user: MongoUser) {
     const product = productMap.get(String(item.product_id));
     const quantity = finiteNumber(item.quantity, "Quantity");
     const price = requireNonNegativeNumber(item.price, "Price");
-    if (!product) throw new Error("Product not found");
+    if (!product) throw new SaleValidationError("Product not found");
     if (product.is_active === false) {
-      throw new Error(`"${product.name}" inactive che ane navi sale ma add nathi thai shaktu`);
+      throw new SaleValidationError(`"${product.name}" inactive che ane navi sale ma add nathi thai shaktu`);
     }
-    if (quantity <= 0) throw new Error("Quantity 0 thi vadhare hovi joie");
-    if (price < 0) throw new Error("Price valid nathi");
+    if (quantity <= 0) throw new SaleValidationError("Quantity 0 thi vadhare hovi joie");
+    if (price < 0) throw new SaleValidationError("Price valid nathi");
     const stock = await getLocationStock(db, String(item.product_id), locationId);
     if (stock < quantity) {
-      throw new Error(`"${product.name}" no aa location par stock ochho che (available: ${stock})`);
+      throw new SaleValidationError(`"${product.name}" no aa location par stock ochho che (available: ${stock})`);
     }
   }
 
@@ -1744,7 +1794,7 @@ async function createSale(db: Db, args: DocumentRow, user: MongoUser) {
     taxTotal += round2((line * toNumber(product.gst_rate)) / 100);
   }
   const grandTotal = round2(subtotal + taxTotal - discount);
-  if (grandTotal < 0) throw new Error("Discount total karta vadhare na hoi shake");
+  if (grandTotal < 0) throw new SaleValidationError("Discount total karta vadhare na hoi shake");
   let paidAmount = args.p_paid_amount == null ? grandTotal : toNumber(args.p_paid_amount);
   paidAmount = Math.max(0, Math.min(paidAmount, grandTotal));
   const status = paidAmount >= grandTotal ? "paid" : paidAmount === 0 ? "unpaid" : "partial";
@@ -1753,6 +1803,7 @@ async function createSale(db: Db, args: DocumentRow, user: MongoUser) {
   const saleId = randomUUID();
   const created_at = nowIso();
   const saleRow = {
+    ...(requestId ? { mobile_request: requestId, mobile_complete: false } : {}),
     created_at,
     created_by: user.id,
     customer_id: args.p_customer_id ?? null,
@@ -1836,6 +1887,7 @@ async function createSale(db: Db, args: DocumentRow, user: MongoUser) {
     await db.collection("sales").insertOne(saleRow);
     if (saleItems.length) await db.collection("sale_items").insertMany(saleItems);
     if (movements.length) await db.collection("stock_movements").insertMany(movements);
+    if (requestId) await db.collection("sales").updateOne({ id: saleId }, { $set: { mobile_complete: true } });
   } catch (error) {
     await Promise.all([
       db.collection("sale_items").deleteMany({ sale_id: saleId }),

@@ -273,18 +273,19 @@ async function run() {
   assert.equal(Number(warehouseLookup.product.stock), 8);
   console.log("ok - transfers and location-aware barcode lookup");
 
-  const sale = expectOk(
-    await rpc(cookie, "create_sale", {
-      p_items: [{ product_id: product.id, quantity: 3, price: 150 }],
-      p_customer_id: customer.id,
-      p_discount: 0,
-      p_payment_method: "cash",
-      p_paid_amount: null,
-      p_note: "Live wiring sale",
-      p_location_id: warehouse.id,
-    }),
-    "create sale"
-  );
+  const mobileSaleArgs = {
+    p_request_id: crypto.randomUUID().replaceAll("-", ""),
+    p_items: [{ product_id: product.id, quantity: 3, price: 150 }],
+    p_customer_id: customer.id,
+    p_discount: 0,
+    p_payment_method: "cash",
+    p_paid_amount: null,
+    p_note: "Live wiring sale",
+    p_location_id: warehouse.id,
+  };
+  const sale = expectOk(await rpc(cookie, "create_mobile_sale", mobileSaleArgs), "create mobile sale");
+  const retry = expectOk(await rpc(cookie, "create_mobile_sale", mobileSaleArgs), "retry after lost response");
+  assert.deepEqual(retry, sale);
   assert.equal(await locationStock(cookie, product.id, warehouse.id), 5);
   expectError(
     await rpc(cookie, "create_sale", {
